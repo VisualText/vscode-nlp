@@ -7,10 +7,8 @@ webpack.config.js
 # gitignored-by-accident cruft: whether it exists depends on whether anyone ran
 # `npm run test:*` before packaging, so without these the vsix contents differ
 # between a clean checkout and a developer machine.
-tsconfig.format.json
-tsconfig.language.json
-tsconfig.treeview.json
-tsconfig.test.json
+# A glob, not a list: a list was missing the newer harnesses' configs.
+tsconfig.*.json
 
 
 # Standalone npm package for other editors (published separately, never shipped)
@@ -31,14 +29,10 @@ grammars/.git*
 # Standalone Cloudflare telemetry worker (deployed separately, never shipped)
 telemetry-worker/**
 
-# Test-harness build output (npm run test:format / test:language / test:treeview)
-# - never shipped
-out-format/**
-out-language/**
-out-treeview/**
-out-output/**
-out-session/**
-out-test/**
+# Test-harness build output (npm run test:*) - never shipped. A glob, so a new
+# harness can't leak into the vsix: out-trace/ and out-debug/ were shipping
+# whenever their tests had been run before packaging.
+out-*/**
 
 # VS Code builds downloaded by the integration harness - large and never shipped
 .vscode-test/**

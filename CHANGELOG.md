@@ -10,6 +10,7 @@ Cancel stops only your run, and the language features catch up with engine 4.2.5
 - **Analyzers that print a lot no longer fail.** A run whose cout() output passed 1 MB used to be stopped by VS Code; the limit is now 512 MB.
 - **51 more built-in functions** (adoptconcepts, jsonparse, strjoin, pnpush, readfile, rematch, vargt and the rest the engine added through 4.2.51) are colored, completed and shown on hover, and are no longer flagged as unknown.
 - **`@POSTCODE` is a region.** The formatter used to treat its code as part of the `@RULES` above it. It is now formatted as code, and has a hover and a completion like the other regions.
+- **Safer unzipping of engine and VisualText downloads.** Where the system `tar` can't open a zip (on Linux, always), the updater used the `extract-zip` package, which is no longer maintained and has an unfixed flaw that lets a zip write files outside its folder through a symlink. The updater now has its own extractor, which refuses symlinks and any file that would land outside the target folder, and doesn't hang on large files the way `extract-zip` did.
 
 ### 4.3.19
 The extension uses the engine's exit codes and its time limit.
