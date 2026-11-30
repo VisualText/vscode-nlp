@@ -3,6 +3,14 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### 4.3.20
+Cancel stops only your run, and the language features catch up with engine 4.2.51.
+
+- **Cancel stops the analysis, and nothing else.** Cancel on the Analyzer notification, and the stop button in the status bar, now end the nlp.exe this window started. Before, they ended every nlp.exe on the computer, including runs in other VS Code windows, and a Cancel pressed before the engine started began another analysis. A canceled run says "Analysis canceled" in the log view instead of reporting a failure.
+- **Analyzers that print a lot no longer fail.** A run whose cout() output passed 1 MB used to be stopped by VS Code; the limit is now 512 MB.
+- **51 more built-in functions** (adoptconcepts, jsonparse, strjoin, pnpush, readfile, rematch, vargt and the rest the engine added through 4.2.51) are colored, completed and shown on hover, and are no longer flagged as unknown.
+- **`@POSTCODE` is a region.** The formatter used to treat its code as part of the `@RULES` above it. It is now formatted as code, and has a hover and a completion like the other regions.
+
 ### 4.3.19
 The extension uses the engine's exit codes and its time limit.
 

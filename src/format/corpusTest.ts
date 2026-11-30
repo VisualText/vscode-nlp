@@ -15,6 +15,7 @@ import * as path from "path";
 import { tokenize, detokenize } from "./tokenizer";
 import { splitRegions } from "./regions";
 import { formatDocument, formatRegionsInRange } from "./formatter";
+import { RegionKind } from "./types";
 
 interface Failure {
 	file: string;
@@ -68,6 +69,19 @@ function main(): void {
 
 	const failures: Failure[] = [];
 	let ok = 0;
+
+	// @POSTCODE (engine 4.2.19) is a code region of its own. Before it was a
+	// region keyword its body was folded into the @RULES above it.
+	{
+		const sample = '@RULES\n_x <- _xALPHA @@\n@POSTCODE\nif (1) {\nG("a") = 1;\n}\n';
+		const markers = splitRegions(sample)
+			.filter((r) => r.marker)
+			.map((r) => r.marker + ":" + RegionKind[r.kind])
+			.join(" ");
+		if (markers !== "@RULES:Rules @POSTCODE:Code")
+			failures.push({ file: "(inline @POSTCODE sample)", check: "regions", detail: markers });
+	}
+
 	let changed = 0; // files whose formatting differs from the original
 
 	for (const file of files) {

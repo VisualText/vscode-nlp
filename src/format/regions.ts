@@ -17,6 +17,7 @@ function regionKindFor(marker: string): RegionKind {
 		case "CODE":
 		case "PRE":
 		case "POST":
+		case "POSTCODE":
 		case "CHECK":
 			return RegionKind.Code;
 		case "RULES":

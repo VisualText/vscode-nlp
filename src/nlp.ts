@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { execFile, ChildProcess } from 'child_process';
 import { dirfuncs } from './dirfuncs';
 import { TextFile, nlpFileType } from './textFile';
 import { visualText } from './visualText';
@@ -30,6 +31,8 @@ function engineAtLeast(version: string): boolean {
 }
 
 /** Explain a nonzero engine exit code, or return '' when the code tells nothing more. */
+const ANALYZER_MAX_BUFFER = 512 * 1024 * 1024;
+
 function exitCodeMessage(code: unknown, timeLimit: number): string {
 	if (code === 2 && timeLimit > 0)
 		return `Analysis stopped: it ran past the time limit of ${timeLimit} seconds (setting analyzer.timeLimit)`;
@@ -76,6 +79,10 @@ export class NLPFile extends TextFile {
 	// #272: a text to run again once the current queue is done, because a KB
 	// generator pass just rebuilt part of kb/user.
 	private kbRerun: vscode.Uri | undefined;
+	// The running nlp.exe, so Cancel and the status bar stop button end this
+	// run only, not every nlp.exe on the machine.
+	private child: ChildProcess | undefined;
+	private canceled = false;
 
 	constructor(filepath: string = '', separateLines: boolean = true, text: string = '') {
 		super();
@@ -98,8 +105,10 @@ export class NLPFile extends TextFile {
 			cancellable: true
 		}, async (progress, token) => {
 			token.onCancellationRequested(() => {
-				nlpStatusBar.analyzerButton();
+				// Not nlpStatusBar.analyzerButton(): before nlp.exe starts it would
+				// read the click as Run and start another analysis.
 				visualText.nlp.stopAll();
+				visualText.nlp.killAnalyzer();
 				console.log("User canceled analyzer");
 				return;
 			});
@@ -196,9 +205,15 @@ export class NLPFile extends TextFile {
 			else
 				timeLimit = 0;
 
-			visualText.nlp.setAnalyzerStatus(filepath, analyzerStatus.ANALYZING);
+			// Canceled while saving and staging: do not start nlp.exe at all.
+			if (token.isCancellationRequested) {
+				visualText.nlp.setAnalyzerStatus(filepath, analyzerStatus.FAILED);
+				logView.addMessage('Analysis canceled', logLineType.ANALYER_OUTPUT, filepath);
+				vscode.commands.executeCommand('logView.refreshAll');
+				return;
+			}
 
-			const cp = require('child_process');
+			visualText.nlp.setAnalyzerStatus(filepath, analyzerStatus.ANALYZING);
 
 			return new Promise(resolveRun => {
 				const tick = setInterval(() => {
@@ -210,14 +225,29 @@ export class NLPFile extends TextFile {
 				};
 				nlpStatusBar.analyzerButton(false);
 				const execStart = Date.now();
-				visualText.processID = cp.execFile(exe, args, (err, stdout, stderr) => {
+				visualText.nlp.canceled = false;
+				// maxBuffer: the 1 MB default kills an analyzer that prints a lot with cout().
+				const child = execFile(exe, args, { maxBuffer: ANALYZER_MAX_BUFFER }, (err, stdout, stderr) => {
 					const procWall = Date.now() - execStart;
+					const canceled = visualText.nlp.canceled;
+					visualText.nlp.canceled = false;
+					visualText.nlp.child = undefined;
 					const outputDir = path.join(visualText.getCurrentAnalyzer().fsPath, "output");
 					const outFile = vscode.Uri.file(path.join(outputDir, 'stdout.log'));
 					const errFile = vscode.Uri.file(path.join(outputDir, 'stderr.log'));
 					dirfuncs.writeFile(outFile.fsPath, stdout);
 					dirfuncs.writeFile(errFile.fsPath, stderr);
 					showAnalyzerOutput(filename, stdout || '');
+					if (canceled) {
+						logView.addMessage('Analysis canceled', logLineType.ANALYER_OUTPUT, vscode.Uri.file(filestr));
+						visualText.nlp.setAnalyzerStatus(filepath, analyzerStatus.FAILED);
+						nlpStatusBar.resetAnalyzerButton();
+						vscode.commands.executeCommand('sequenceView.refreshAll');
+						vscode.commands.executeCommand('outputView.refreshAll');
+						vscode.commands.executeCommand('logView.refreshAll');
+						resolve('Canceled');
+						return;
+					}
 					console.log('stdout: ' + stdout);
 					console.log('stderr: ' + stderr);
 					let syntaxError = logView.syntaxErrorsOutput('err.log');
@@ -367,13 +397,25 @@ export class NLPFile extends TextFile {
 						}
 						resolve('Processed');
 					}
-				}).pid;
+				});
+				visualText.nlp.child = child;
+				visualText.processID = child.pid ?? 0;
 			});
 		});
 	}
 
 	public stopAll() {
 		visualText.nlp.stopAllFlag = true;
+	}
+
+	/** End the nlp.exe this window started, if it is still running. */
+	public killAnalyzer(): boolean {
+		const child = visualText.nlp.child;
+		if (!child || child.exitCode !== null || child.signalCode !== null)
+			return false;
+		visualText.nlp.canceled = true;
+		child.kill();
+		return true;
 	}
 
 	public stageCompiledAnalyzer(anapath: string, engineDir: string, filepath: vscode.Uri, runMode: RunMode = RunMode.COMPILED): boolean {

@@ -122,18 +122,11 @@ export class NLPStatusBar {
 
     public analyzerButton(statusBarClick: boolean=true) {
         if (visualText.processID) {
-            let taskKill = "";
-            const exe = visualText.NLP_EXE;
-            switch (os.platform()) {
-                case 'win32':
-                    taskKill = `taskkill /IM "${exe}" /F`;
-                    break;
-                default:
-                    taskKill = `pkill -f "${exe}"`;
-            }
-            const cp = require('child_process');
-            cp.exec(taskKill);
-            this.resetAnalyzerButton();
+            // Stop only the nlp.exe this window started (and the rest of its queue),
+            // not every nlp.exe on the machine.
+            visualText.nlp.stopAll();
+            if (!visualText.nlp.killAnalyzer())
+                this.resetAnalyzerButton();
         } else {
             nlpStatusBarRun.text = `$(chrome-close)`;
             nlpStatusBarRun.tooltip = 'Stop analyzer';

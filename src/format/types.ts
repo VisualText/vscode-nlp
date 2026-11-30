@@ -30,17 +30,17 @@ export interface Token {
 }
 
 // The region-introducing keywords, per the tmLanguage grammar:
-//   (@(@)?)(CHECK|CODE|DECL|MULTI|NODES|PATH|POST|PRE|RULES)
+//   (@(@)?)(CHECK|CODE|DECL|MULTI|NODES|PATH|POSTCODE|POST|PRE|RULES)
 // Plus a few that appear in real analyzers. Kept permissive on purpose; an
 // unknown "@FOO" is treated as an Other region rather than dropped.
 export const REGION_KEYWORDS = [
-	"CHECK", "CODE", "DECL", "MULTI", "NODES", "PATH", "POST", "PRE",
-	"RULES", "SELECT", "RECURSE", "GROUP", "ARR", "END",
+	"CHECK", "CODE", "DECL", "MULTI", "NODES", "PATH", "POST", "POSTCODE",
+	"PRE", "RULES", "SELECT", "RECURSE", "GROUP", "ARR", "END",
 ] as const;
 
 export enum RegionKind {
 	Preamble, // everything before the first directive (header banner, etc.)
-	Code,     // @DECL @CODE @PRE @POST @CHECK  -> C-like imperative code
+	Code,     // @DECL @CODE @PRE @POST @POSTCODE @CHECK  -> C-like imperative code
 	Rules,    // @RULES @MULTI @SELECT @RECURSE -> pattern element lists
 	Other,    // @PATH @NODES @GROUP @END ... -> passthrough / light normalize
 }
