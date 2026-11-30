@@ -15,6 +15,7 @@ import { TextFile } from './textFile';
 import * as telemetry from './telemetry/telemetry';
 import { migrateTokenColors } from './language/scopeMigration';
 import { analyzerFiles, isInside, pushRecent, samePath } from './session/session';
+import { extractZip } from './unzip/extractZip';
 
 export enum upStat { UNKNOWN, START, RUNNING, CANCEL, FAILED, DONE }
 export enum upOp { UNKNOWN, CHECK_EXISTS, VERSION, DOWNLOAD, UNZIP, DELETE, FAILED, DONE }
@@ -923,15 +924,15 @@ export class VisualText {
     // reliably and fast -- extract-zip has been observed to HANG on big native
     // static libs (e.g. a 38 MB words.lib in nlpengine-compile-libs.zip), while
     // tar extracts the same 60 MB zip in a fraction of a second. Falls back to
-    // extract-zip where a zip-capable tar isn't available (e.g. GNU tar on
-    // Linux). (See #1073.)
+    // our own yauzl-based extractor where a zip-capable tar isn't available
+    // (e.g. GNU tar on Linux). That extractor refuses symlinks and any entry
+    // that would land outside destDir. (See #1073.)
     private extractArchive(zipPath: string, destDir: string): Promise<void> {
         return new Promise((resolve, reject) => {
             const useTar = os.platform() === 'win32' || os.platform() === 'darwin';
             const tryExtractZip = (why?: string) => {
-                if (why) this.debugMessage('Native unzip unavailable (' + why + '), using extract-zip', logLineType.UPDATER);
-                const extract = require('extract-zip');
-                extract(zipPath, { dir: destDir }).then(() => resolve()).catch(reject);
+                if (why) this.debugMessage('Native unzip unavailable (' + why + '), using built-in extractor', logLineType.UPDATER);
+                extractZip(zipPath, destDir).then(() => resolve()).catch(reject);
             };
             if (!useTar) { tryExtractZip(); return; }
             const { execFile } = require('child_process');

@@ -93,6 +93,12 @@ jobs:
       - name: Trace tests
         run: npm run test:trace
 
+      # The updater's zip extractor, fed hostile archives (zip slip, symlink
+      # escapes). Runs on both OSes: Linux is where it is the only extractor,
+      # Windows is where path handling differs.
+      - name: Unzip tests
+        run: npm run test:unzip
+
   format:
     name: Formatter corpus
     runs-on: ubuntu-latest

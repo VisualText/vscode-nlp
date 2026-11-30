@@ -1,0 +1,21 @@
+// Standalone build for the updater's zip extractor + its test harness.
+// Mirrors tsconfig.trace.json: emits to out-unzip/ (gitignored, not shipped)
+// so the extractor can be exercised with plain Node.
+// Run via: npm run test:unzip
+{
+	"compilerOptions": {
+		"rootDir": "src",
+		"outDir": "out-unzip",
+		"module": "node16",
+		"moduleResolution": "node16",
+		"target": "es2019",
+		"lib": ["es2019"],
+		"strict": true,
+		"noImplicitAny": false,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"types": ["node"],
+		"sourceMap": false
+	},
+	"include": ["src/unzip/**/*.ts"]
+}

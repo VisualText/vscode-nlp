@@ -19,7 +19,7 @@ import * as path from "path";
 import { RuleLocator, visualColumn } from "./ruleLocator";
 import { classifyTokens } from "./semanticTokens";
 import { findUnknownCalls, levenshtein } from "./quickfix";
-import { BUILTIN_SET, KEYWORD_SET, BUILTIN_FUNCTIONS, RULE_KEYWORDS } from "./nlpxxData";
+import { BUILTIN_SET, KEYWORD_SET, BUILTIN_FUNCTIONS, RULE_KEYWORDS, REGION_MARKERS } from "./nlpxxData";
 import {
 	blankBlockCommentLines, blankBlockComments, hasMultiLineBlockComment, isCommentOnly,
 } from "./blockComment";
@@ -431,6 +431,8 @@ attr=value
 	check("data: builtins non-empty", BUILTIN_FUNCTIONS.length > 100);
 	check("data: builtin set matches list size", BUILTIN_SET.size <= BUILTIN_FUNCTIONS.length && BUILTIN_SET.size > 100);
 	check("data: strlength is a builtin", BUILTIN_SET.has("strlength"));
+	check("data: engine 4.2.51 builtins (strjoin, jsonparse, vargt)", ["strjoin", "jsonparse", "vargt"].every((f) => BUILTIN_SET.has(f)));
+	check("data: @POSTCODE is a region marker", REGION_MARKERS.POSTCODE !== undefined);
 	check("data: 'if' is a keyword", KEYWORD_SET.has("if"));
 	check("data: 'base' is a rule modifier", RULE_KEYWORDS.includes("base"));
 }
