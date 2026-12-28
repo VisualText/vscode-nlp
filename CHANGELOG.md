@@ -4,9 +4,9 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
 ### Unreleased
-The language features catch up with engine 5.0.0.
+The language features catch up with engine 5.1.0.
 
-- **The morphology functions.** `readings`, `findreading`, `keepreadings`, `dropreadings` and `morph` are colored, completed and shown on hover, and are no longer flagged as unknown. So are `reading` and `allreadings`, both as @PRE functions and as conditions on a rule element.
+- **The morphology functions.** `readings`, `findreading`, `keepreadings`, `dropreadings`, `morph`, `inflect` and `inflections` are colored, completed and shown on hover, and are no longer flagged as unknown. So are `reading` and `allreadings`, both as @PRE functions and as conditions on a rule element.
 - **The 51 functions of 4.3.20 are now colored.** That release completed them and showed them on hover, but the coloring was missing.
 
 ### 4.3.20
