@@ -433,6 +433,7 @@ attr=value
 	check("data: strlength is a builtin", BUILTIN_SET.has("strlength"));
 	check("data: engine 4.2.51 builtins (strjoin, jsonparse, vargt)", ["strjoin", "jsonparse", "vargt"].every((f) => BUILTIN_SET.has(f)));
 	check("data: engine 4.3.0 and 5.0.0 builtins (readings, morph)", ["readings", "findreading", "keepreadings", "dropreadings", "reading", "allreadings", "morph"].every((f) => BUILTIN_SET.has(f)));
+	check("data: engine 5.1.0 builtins (inflect, inflections)", ["inflect", "inflections"].every((f) => BUILTIN_SET.has(f)));
 	check("data: reading and allreadings are rule modifiers", ["reading", "allreadings"].every((k) => RULE_KEYWORDS.includes(k)));
 	check("data: @POSTCODE is a region marker", REGION_MARKERS.POSTCODE !== undefined);
 	check("data: 'if' is a keyword", KEYWORD_SET.has("if"));
