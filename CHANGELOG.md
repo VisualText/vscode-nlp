@@ -4,11 +4,13 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
 ### 4.3.22
-Dot notation for variables (NLP++ engine 5.2.0).
+Dot notation for variables (NLP++ engine 5.2.0) and the new loops (engine 5.1.7).
 
 - **Convert Variables to Dot Notation.** Right-click an analyzer to rewrite `L("con")` as `L.con`, `N("pos",2)` as `N2.pos`, `N(2)` as `N2` and `L("from value")` as `L."from value"` in all its pass files. Names, strings, comments and rules don't change, and the converted analyzer does exactly what it did before. It needs engine 5.2.0 or later. Both notations stay valid, and a file can mix them.
 - **The same conversion from the command line.** `nlpplus-convert-variables <folder>`, in the `nlpplus-language-server` npm package, shows what it would change in every analyzer under a folder, and `--write` changes it.
 - **Dot notation is colored.** The letter of `L.con` is colored like the one of `L("con")`, and the name as a property.
+- **`for`, `break` and `continue`** are colored and completed, and the formatter lays out a `for` like a `while`.
+- **Four `for` snippets**, next to the four for `while`: `for CON` loops over the children of a concept, `for NODE` over the children of a parse tree node, `for Attr` over the attributes of a concept, and `for Val` over the values of an attribute.
 
 ### 4.3.21
 The language features catch up with engine 5.1.0.

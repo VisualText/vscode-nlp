@@ -495,6 +495,7 @@ attr=value
 	check("data: reading and allreadings are rule modifiers", ["reading", "allreadings"].every((k) => RULE_KEYWORDS.includes(k)));
 	check("data: @POSTCODE is a region marker", REGION_MARKERS.POSTCODE !== undefined);
 	check("data: 'if' is a keyword", KEYWORD_SET.has("if"));
+	check("data: engine 5.1.7 keywords (for, break, continue)", ["for", "break", "continue"].every((k) => KEYWORD_SET.has(k)));
 	check("data: 'base' is a rule modifier", RULE_KEYWORDS.includes("base"));
 }
 

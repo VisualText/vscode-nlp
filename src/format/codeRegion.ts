@@ -21,7 +21,7 @@ function isTrivial(t: Token): boolean {
 	return t.kind === TokenKind.Whitespace || t.kind === TokenKind.Newline;
 }
 
-const CONTROL = new Set(["if", "else", "while"]);
+const CONTROL = new Set(["if", "else", "while", "for"]);
 
 interface Line {
 	text: string;      // full source text of the line (no trailing newline)
@@ -108,7 +108,7 @@ export function formatCodeRegion(regionText: string, opts: FormatOptions): strin
 		}
 
 		// Decide whether this line is a braceless control header awaiting a body
-		// on the following line: starts with if/else/while, opens no brace, and
+		// on the following line: starts with if/else/while/for, opens no brace, and
 		// isn't an inline single statement (doesn't end in ';').
 		const first = nt[0];
 		const opensBrace = nt.some((t) => isBrace(t, "{"));
