@@ -82,6 +82,14 @@ function main(): void {
 			failures.push({ file: "(inline @POSTCODE sample)", check: "regions", detail: markers });
 	}
 
+	// The body of a for without braces (engine 5.1.7) is indented like the body
+	// of a while, and the semicolons in its header do not end the statement.
+	{
+		const out = formatDocument('@CODE\nfor (L("i") = 0; L("i") < 3; L("i")++)\nG("a") = 1;\nG("b") = 2;\n@@CODE\n');
+		if (!/\n[ \t]+G\("a"\) = 1;\nG\("b"\) = 2;\n/.test(out))
+			failures.push({ file: "(inline for sample)", check: "format", detail: JSON.stringify(out) });
+	}
+
 	let changed = 0; // files whose formatting differs from the original
 
 	for (const file of files) {

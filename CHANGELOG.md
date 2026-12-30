@@ -3,6 +3,12 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### Unreleased
+The new loops of NLP++ (engine 5.1.7).
+
+- **`for`, `break` and `continue`** are colored and completed, and the formatter lays out a `for` like a `while`.
+- **Four `for` snippets**, next to the four for `while`: `for CON` loops over the children of a concept, `for NODE` over the children of a parse tree node, `for Attr` over the attributes of a concept, and `for Val` over the values of an attribute.
+
 ### 4.3.21
 The language features catch up with engine 5.1.0.
 
