@@ -541,3 +541,57 @@ export async function sortCountTests(): Promise<void> {
 	eq("sort & count: leaves the text alone", doc.getText(), "cat\ndog\ncat\n\nbird\ncat\ndog\n");
 	await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 }
+
+// ---- convert to dot notation -------------------------------------------------
+
+export async function convertTests(): Promise<void> {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-convert-ui-"));
+	const window = vscode.window as unknown as Record<string, unknown>;
+	const shown = { info: window.showInformationMessage, warn: window.showWarningMessage, error: window.showErrorMessage };
+	const home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+	const said: string[] = [];
+	const originals = '@CODE\nG("a") = 1;\n@@CODE\n';
+	const files = ["alpha", "beta"].map((name) => {
+		const file = path.join(makeAnalyzer(root, name, "main.nlp").fsPath, "spec", "main.nlp");
+		fs.appendFileSync(path.join(path.dirname(file), "analyzer.seq"), "nlp\tmain\t# main\n");
+		fs.writeFileSync(file, originals);
+		return file;
+	});
+	const texts = () => files.map((f) => fs.readFileSync(f, "utf8")).join("|");
+	let press = "";
+	// Presses the button named `press`, when the message has it.
+	const answer = async (message: string, options?: { detail?: string } | string, ...buttons: string[]) => {
+		said.push(typeof options === "object" ? `${message}\n${options.detail || ""}` : message);
+		return buttons.includes(press) ? press : undefined;
+	};
+	const convert = async (button: string) => {
+		press = button;
+		said.length = 0;
+		await vscode.commands.executeCommand("analyzerView.convertVariables", { uri: vscode.Uri.file(root), type: 1 });
+	};
+	try {
+		window.showInformationMessage = window.showWarningMessage = window.showErrorMessage = answer;
+		process.env.HOME = process.env.USERPROFILE = path.join(root, "home");
+		await convert("");
+		check("convert: changes nothing without a yes", texts() === `${originals}|${originals}`, said.join("; "));
+		// Whether there is an engine depends on the machine: CI has none.
+		if (/engine/i.test(said[0] || "")) {
+			console.log(`  convert: not tried, no engine (${said[0]})`);
+			return;
+		}
+		check("convert: a folder of analyzers", /^Convert 2 analyzers to dot notation\?\n2 are ready to convert\. They give the same results/.test(said[0] || ""), said.join("; "));
+		await convert("Convert");
+		const after = originals.replace('G("a")', "G.a");
+		check("convert: both are converted", texts() === `${after}|${after}`, said.join("; "));
+		check("convert: says so", said.some((s) => s.startsWith("Converted 2 analyzers.")), said.join("; "));
+		check("convert: keeps the originals", fs.readdirSync(path.join(root, "home", "nlpplus-backups")).length === 1);
+		await convert("Convert");
+		check("convert: again", said.length === 1 && said[0].startsWith("Nothing to convert"), said.join("; "));
+	} finally {
+		window.showInformationMessage = shown.info;
+		window.showWarningMessage = shown.warn;
+		window.showErrorMessage = shown.error;
+		for (const [k, v] of Object.entries(home)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+}

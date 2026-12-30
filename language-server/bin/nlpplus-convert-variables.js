@@ -7,4 +7,4 @@ if (process.argv.includes("--version") || process.argv.includes("-v")) {
 	process.exit(0);
 }
 
-process.exitCode = require("../dist/convertVariables.js").main(process.argv.slice(2), console.log, console.error);
+require("../dist/convertVariables.js").main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

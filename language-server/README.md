@@ -121,15 +121,35 @@ processes directly, without a shell, may need that full name.
 ## Converting variables to dot notation
 
 NLP++ engine 5.2.0 lets you write `L("con")` as `L.con` and `N("pos",2)` as `N2.pos`. The package
-also installs a command that converts existing analyzers, every one at or under the folders you give:
+also installs a command that converts the analyzers you already have:
 
 ```sh
-nlpplus-convert-variables path/to/analyzers           # shows what would change
-nlpplus-convert-variables path/to/analyzers --write   # changes the files
+nlpplus-convert-variables my-analyzers
 ```
 
-Names, strings, comments and rules stay as they are, and the converted analyzers do exactly what
-they did before. There is no undo, so commit first. Engines before 5.2.0 can't read the result.
+It checks on a copy that every analyzer in the folder still gives the same results, tells you what it
+found, and asks before it changes anything:
+
+```
+Found 20 analyzers. Checking that converting changes nothing in what they do...
+
+  19 are ready to convert. They give the same results as before.
+  1 will be left alone:
+    addresses: it already has a problem, before converting (Syntax error.)
+
+Convert the 19 analyzers now? (y/n)
+```
+
+The originals are saved in the `nlpplus-backups` folder of your home folder. To undo, copy them back.
+
+It checks with the engine of the VS Code extension. If you don't have that, add `--engine` and the
+folder of an NLP++ engine. If your project uses an engine that is too old to read dot notation, the
+command says so and stops, so that you can update it first.
+
+In VS Code, right-click an analyzer or a folder and choose **Convert to Dot Notation**. With Python,
+use `nlpplus convert my-analyzers`.
+
+For scripts, `--yes` converts without asking. `--help` lists the other options.
 
 ## Settings
 
