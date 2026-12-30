@@ -64,6 +64,15 @@ module.exports = [
         entry: './src/server/server.ts',
         output: outputTo('server.js'),
     },
+    // The nlpplus-convert-variables command of the npm package in language-server/.
+    // Not in the vsix (see NPM_ONLY in scripts/check-bundles.js): the extension has
+    // the same code built in.
+    {
+        ...common,
+        name: 'convertVariables',
+        entry: './src/format/convertCli.ts',
+        output: outputTo('convertVariables.js'),
+    },
     // The language server for a browser: the same handlers as server.js, in a Web
     // Worker, with the workspace's files sent by the page (src/server/memoryFiles.ts)
     // instead of read from disk. target 'webworker' resolves the browser builds of

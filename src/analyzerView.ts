@@ -11,6 +11,8 @@ import { TextFile } from './textFile';
 import { anaSubDir } from './analyzer';
 import { NLPCompile } from './compile';
 import { regressionRunner } from './regression';
+import { DOT_VARIABLES_ENGINE } from './format/dotVariables';
+import { planConversion, writeConversion } from './format/convertFiles';
 
 export enum analyzerItemType { ANALYZER, FOLDER, NLP, SEQUENCE, ECL, MANIFEST, FILE, README }
 
@@ -231,6 +233,7 @@ export class AnalyzerView {
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.compileAnalyzer', resource => this.compileAnalyzer(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.compileAnalyzerOnly', resource => this.compileAnalyzerOnly(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.deployCompiledAnalyzer', resource => this.deployCompiledAnalyzer(resource)));
+		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.convertVariables', resource => this.convertVariables(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.runRegressionTest', resource => this.runRegressionTest(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.blessRegression', resource => this.blessRegression(resource)));
 
@@ -931,6 +934,62 @@ export class AnalyzerView {
 				this.deleteAllAnalyzerLogDirs();
 				visualText.fileOps.startFileOps();
 			});
+		}
+	}
+
+	// Rewrite L("con") as L.con, and N("pos",2) as N2.pos, in every pass file of
+	// an analyzer, including those not in the sequence.
+	async convertVariables(analyzerItem: AnalyzerItem) {
+		const analyzerDir = this.resolveRegressAnalyzerDir(analyzerItem);
+		if (!analyzerDir) {
+			vscode.window.showWarningMessage('No analyzer loaded. Open an analyzer first.');
+			return;
+		}
+		const name = path.basename(analyzerDir.fsPath);
+		const version = visualText.engineVersion;
+		if (!version || visualText.versionCompare(version, DOT_VARIABLES_ENGINE) < 0) {
+			vscode.window.showWarningMessage(`Dot notation needs NLP++ engine ${DOT_VARIABLES_ENGINE} or later, and this one is ${version || 'of unknown version'}. Nothing was converted.`);
+			return;
+		}
+
+		const specDir = path.join(analyzerDir.fsPath, visualText.ANALYZER_SEQUENCE_FOLDER);
+		try {
+			// The files on disk are what gets converted, so unsaved edits go there first.
+			for (const doc of vscode.workspace.textDocuments) {
+				const inside = path.relative(specDir, doc.uri.fsPath);
+				if (doc.isDirty && doc.uri.scheme === 'file' && !inside.startsWith('..') && !path.isAbsolute(inside) && !await doc.save()) {
+					vscode.window.showWarningMessage(`Could not save ${inside}. Nothing was converted.`);
+					return;
+				}
+			}
+
+			const plan = planConversion(specDir);
+			const { changes, converted, skipped } = plan;
+			if (!changes.length) {
+				vscode.window.showInformationMessage(`'${name}' has no variables to convert.`);
+				return;
+			}
+
+			const choice = await vscode.window.showWarningMessage(
+				`Convert ${converted} variables in ${changes.length} files of '${name}' to dot notation?`,
+				{ modal: true, detail: `L("con") becomes L.con, and N("pos",2) becomes N2.pos. Names don't change. This can't be undone from here, so commit or copy the analyzer first. Engines before ${DOT_VARIABLES_ENGINE} can't read the result.` },
+				'Convert');
+			if (choice !== 'Convert') return;
+
+			writeConversion(plan);
+
+			let message = `Converted ${converted} variables in ${changes.length} files of '${name}'.`;
+			if (skipped.length) {
+				message += ` ${skipped.length} could not be converted.`;
+				if (await vscode.window.showInformationMessage(message, 'Show') === 'Show') {
+					const doc = await vscode.workspace.openTextDocument({ content: 'Variables left in the older notation:\n\n' + skipped.join('\n') + '\n' });
+					await vscode.window.showTextDocument(doc);
+				}
+				return;
+			}
+			vscode.window.showInformationMessage(message);
+		} catch (err) {
+			vscode.window.showErrorMessage(`Could not convert '${name}': ${err instanceof Error ? err.message : err}`);
 		}
 	}
 

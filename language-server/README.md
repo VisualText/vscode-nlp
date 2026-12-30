@@ -118,6 +118,19 @@ Run `nlpplus-language-server --stdio` for files of language id `nlp`.
 On Windows, npm installs the command as `nlpplus-language-server.cmd`. An editor that starts
 processes directly, without a shell, may need that full name.
 
+## Converting variables to dot notation
+
+NLP++ engine 5.2.0 lets you write `L("con")` as `L.con` and `N("pos",2)` as `N2.pos`. The package
+also installs a command that converts existing analyzers, every one at or under the folders you give:
+
+```sh
+nlpplus-convert-variables path/to/analyzers           # shows what would change
+nlpplus-convert-variables path/to/analyzers --write   # changes the files
+```
+
+Names, strings, comments and rules stay as they are, and the converted analyzers do exactly what
+they did before. There is no undo, so commit first. Engines before 5.2.0 can't read the result.
+
 ## Settings
 
 The server asks the client for the `nlp.format` section through `workspace/configuration`.

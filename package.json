@@ -3,7 +3,7 @@
     "displayName": "NLP",
     "description": "NLP++: the only computer programming language built for NLP — create and visually debug analyzers directly in VS Code.",
     "icon": "resources/NLPppLogo.png",
-    "version": "4.3.21",
+    "version": "4.3.22",
     "license": "MIT",
     "publisher": "dehilster",
     "enableApiProposals": false,
@@ -1848,6 +1848,11 @@
                 }
             },
             {
+                "command": "analyzerView.convertVariables",
+                "title": "Convert Variables to Dot Notation",
+                "category": "NLP++"
+            },
+            {
                 "command": "analyzerView.compileAnalyzer",
                 "title": "Compile Analyzer and KB to C++ Library",
                 "icon": {
@@ -3382,6 +3387,11 @@
                     "group": "inline@4"
                 },
                 {
+                    "command": "analyzerView.convertVariables",
+                    "when": "view == analyzerView && viewItem =~ /.*isAnalyzer.*/",
+                    "group": "edit"
+                },
+                {
                     "command": "analyzerView.compileAnalyzer",
                     "when": "view == analyzerView && viewItem =~ /.*isAnalyzer.*/",
                     "group": "compile"
@@ -3829,14 +3839,14 @@
         "@types/node": "^22.20.8",
         "@types/vscode": "^1.95.0",
         "@types/yauzl": "^3.4.0",
-        "@typescript-eslint/eslint-plugin": "^8.76.0",
+        "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.58.1",
         "@vscode/test-electron": "^4.0.0",
         "@vscode/vsce": "^4.1.1",
         "eslint": "^10.17.0",
         "ts-loader": "^9.6.2",
         "typescript": "^6.0.3",
-        "webpack": "^5.114.0",
-        "webpack-cli": "^7.3.3"
+        "webpack": "^5.114.3",
+        "webpack-cli": "^7.3.4"
     }
 }
