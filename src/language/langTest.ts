@@ -351,116 +351,15 @@ attr=value
 
 // ---- dot notation for variables --------------------------------------------
 {
-	const conv = (code: string) => convertToDotVariables(`@CODE\n${code}\n@@CODE\n`).text.slice(6, -8);
-	const same = (name: string, code: string) => eq(`dot variables: ${name}`, conv(code), code);
-	eq("dot variables: local", conv('L("con") = f(L("a"),G( "b" ));'), "L.con = f(L.a,G.b);");
-	eq("dot variables: numbered", conv('N("pos",2) = X("$text" , 3);'), "N2.pos = X3.$text;");
-	eq("dot variables: node", conv("pnvar(N(2),L(\"x\"));"), "pnvar(N2,L.x);");
-	eq("dot variables: quoted names", conv('L("from value") = N("-edn",1);'), 'L."from value" = N1."-edn";');
-	eq("dot variables: clumped operators", conv('if (!L("a")&&G("b")<<L("c")) ++L("d");'), "if (!L.a&&G.b<<L.c) ++L.d;");
-	eq("dot variables: arrays", conv('G("arr")[L("i")]'), "G.arr[L.i]");
-	eq("dot variables: name starting with a digit", conv('G("5x")'), 'G."5x"');
-	same("strings and comments", '"L(\\"a\\")" << 1; # L("a")\n/* L("a") */');
-	same("number on G", 'G("x",1)');
-	same("computed name", 'G(L "x")');
-	same("no arguments", "pnname(N());");
-	same("other functions", 'NL("x"); ns::L("x");');
-	same("already converted", 'L.con = N2.pos;');
-	eq("dot variables: rules untouched", convertToDotVariables('@RULES\n_x <- L \\( N("a") @@\n').converted, 0);
-	eq("dot variables: skipped are reported", convertToDotVariables('@CODE\nS("x",1) = 1;\n').skipped[0]?.text, 'S("x",1) = 1;');
-
-	// The command line, on files: a dry run, a write, and a second write with nothing to do.
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-convert-"));
-	try {
-		const file = path.join(dir, "ana", "spec", "sub", "a.nlp");
-		const outside = path.join(dir, "ana", "input", "b.nlp");
-		for (const f of [file, outside]) fs.mkdirSync(path.dirname(f), { recursive: true });
-		fs.writeFileSync(path.join(dir, "ana", "spec", "analyzer.seq"), "tokenize\tnil\t#\n");
-		// CRLF, and a byte that isn't valid UTF-8.
-		const bytes = (code: string) => Buffer.from(`@CODE\r\n${code}\r\n# caf\xe9\r\n`, "latin1");
-		const old = bytes('G("a") = S("b",1);');
-		fs.writeFileSync(file, old);
-		fs.writeFileSync(outside, old);
-		let said = "";
-		const run = (...args: string[]) => { said = ""; const say = (l: string) => { said += l + "\n"; }; return convertCli(args, say, say); };
-		eq("convert cli: dry run exits 0", run(dir), 0);
-		check("convert cli: dry run reports", said.includes("Would convert 1 variables in 1 files of 1 analyzers"), said);
-		check("convert cli: dry run lists what stays", /a\.nlp:2: S\("b",1\)/.test(said), said);
-		check("convert cli: dry run writes nothing", fs.readFileSync(file).equals(old));
-		eq("convert cli: write exits 0", run("--write", path.join(dir, "ana")), 0);
-		check("convert cli: every other byte kept", fs.readFileSync(file).equals(bytes('G.a = S("b",1);')));
-		check("convert cli: only spec folders", fs.readFileSync(outside).equals(old));
-		run(dir, "--write");
-		check("convert cli: nothing left to do", said.includes("Converted 0 variables"), said);
-		eq("convert cli: no analyzer", run(path.join(dir, "ana", "input")), 1);
-		eq("convert cli: bad option", run(dir, "--wirte"), 2);
-		eq("convert cli: no folder", run(), 2);
-
-		// A project that pins an engine too old for dot notation.
-		fs.writeFileSync(file, old);
-		fs.mkdirSync(path.join(dir, ".git"));
-		fs.writeFileSync(path.join(dir, "requirements.txt"), "requests\nNLPPlus==2.2.23\n");
-		eq("convert cli: old pin refuses to write", run(path.join(dir, "ana"), "--write"), 1);
-		check("convert cli: old pin named", said.includes("requirements.txt:2: NLPPlus==2.2.23"), said);
-		check("convert cli: old pin writes nothing", fs.readFileSync(file).equals(old));
-		eq("convert cli: old pin only warns on a dry run", run(path.join(dir, "ana")), 0);
-		eq("convert cli: --engine needs --verify", run(dir, "--engine", dir), 2);
-		eq("convert cli: --engine needs a folder", run(dir, "--verify", "--engine"), 2);
-		eq("convert cli: no engine there", run(dir, "--verify", "--engine", dir), 1);
-		eq("convert cli: --ignore-pins writes", run(path.join(dir, "ana"), "--write", "--ignore-pins"), 0);
-
-		// --verify, with a stand-in for the engine: its "generated code" is the pass
-		// file with variables spelled one way. A script can't be an .exe, so not on Windows.
-		if (process.platform !== "win32") {
-			const engineDir = path.join(dir, "engine"), grammar = path.join(engineDir, "data", "rfb", "spec");
-			fs.mkdirSync(grammar, { recursive: true });
-			const engine = (version: string) => fs.writeFileSync(path.join(engineDir, "nlp"), `#!${process.execPath}
-const fs = require("fs"), a = process.argv.slice(2);
-if (a[0] === "--version") { console.log("${version}"); process.exit(0); }
-const ana = a[a.indexOf("-ANA") + 1], text = a[a.length - 1];
-const code = fs.readFileSync(ana + "/spec/sub/a.nlp", "latin1").replace(/G\\("(\\w+)"\\)/g, "G.$1");
-if (a.includes("-COMPILEANA")) { fs.mkdirSync(ana + "/run"); fs.writeFileSync(ana + "/run/pass1.cpp", code); }
-else { fs.mkdirSync(text + "_log"); fs.writeFileSync(text + "_log/out.txt", code + fs.readFileSync(text)); fs.writeFileSync(text + "_log/id.txt", String(process.pid)); }
-`, { mode: 0o755 });
-			engine("5.1.6");
-			const verify = (...args: string[]) => run(path.join(dir, "ana"), "--ignore-pins", "--verify", "--engine", engineDir, ...args);
-			fs.writeFileSync(file, old);
-			eq("verify: old engine refused", verify("--write"), 1);
-			check("verify: old engine named", said.includes("5.1.6"), said);
-			engine("5.2.0");
-			eq("verify: old grammar refused", verify("--write"), 1);
-			check("verify: nothing written yet", fs.readFileSync(file).equals(old));
-			fs.writeFileSync(path.join(grammar, "dotvar.nlp"), "");
-			fs.writeFileSync(path.join(dir, "ana", "input", "t.txt"), "hello");
-			eq("verify: same", verify("--write"), 0);
-			check("verify: reports", said.includes("same: 1 generated files, 1 texts"), said);
-			check("verify: what changes on every run is not a difference", /not compared, the original also writes.*id\.txt/.test(said), said);
-			check("verify: a file analyzer.seq doesn't run", /not checked, analyzer\.seq doesn't run them: sub.a\.nlp/.test(said), said);
-			check("verify: converted", fs.readFileSync(file).equals(bytes('G.a = S("b",1);')));
-			check("verify: leaves the analyzer alone", !fs.existsSync(path.join(dir, "ana", "run")));
-
-			fs.writeFileSync(file, old);
-			const spec = path.join(dir, "ana", "spec"), plan = planConversion(spec);
-			plan.changes[0].after = plan.changes[0].after.replace("G.a", "G.b");
-			const verdict = verifyConversion(openEngine(engineDir), spec, plan, false);
-			check("verify: a wrong conversion is caught", !verdict.same && verdict.summary.includes("pass1.cpp"), verdict.summary);
-		}
-	} finally {
-		fs.rmSync(dir, { recursive: true, force: true });
+	const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "../../src/format/dotVariablesCases.json"), "utf8"));
+	for (const [name, before, after] of cases.code)
+		eq(`dot variables: ${name}`, convertToDotVariables(`@CODE\n${before}\n@@CODE\n`).text.slice(6, -8), after);
+	for (const [name, before, after] of cases.files) eq(`dot variables: ${name}`, convertToDotVariables(before).text, after);
+	for (const [text, [line, said]] of cases.skipped) {
+		const [skip] = convertToDotVariables(text).skipped;
+		eq("dot variables: skipped are reported", `${text.slice(0, skip?.start).split("\n").length} ${skip?.text}`, `${line} ${said}`);
 	}
-
-	// Pinned engines: which can't read dot notation, and which can.
-	const pinned = (name: string, text: string) => oldPinsIn(name, text).length;
-	for (const old of ["NLPPlus==2.2.23", "nlpplus == 2.1.8 ; python_version > '3'", "NLPPlus[x]==2.2.108", "NLPPlus>=2.0,<2.2.100", "NLPPlus~=2.1.0", "NLPPlus==2.1.*", "NLPPlus<=2.2.108"])
-		eq(`pins: ${old} is old`, pinned("requirements.txt", old), 1);
-	for (const fine of ["NLPPlus", "NLPPlus>=2.2.14", "NLPPlus==2.2.109", "NLPPlus~=2.2.23", "NLPPlus==2.2.*", "NLPPlus<3", "# NLPPlus==2.2.23", "other-NLP==1.0"])
-		eq(`pins: ${fine} is not`, pinned("requirements.txt", fine), 0);
-	eq("pins: pyproject", pinned("pyproject.toml", 'nlp = ["NLPPlus==2.2.23"]\nother = ["NLPPlus"]'), 1);
-	eq("pins: poetry", pinned("pyproject.toml", 'NLPPlus = "2.2.23"\nnlpplus = "^2.2"'), 1);
-	eq("pins: lock file", pinned("uv.lock", '[[package]]\nname = "nlpplus"\nversion = "2.2.96"\n'), 1);
-	eq("pins: npm", pinned("package.json", '"nlpplus": "1.3.105",\n"nlpplus": "~1.2.0",\n"nlpplus": "^1.3.0",\n"nlpplus": "1.3.106"'), 2);
-	eq("pins: npm lock", pinned("package-lock.json", '"node_modules/nlpplus": {\n  "version": "1.3.90",'), 1);
-	eq("pins: Dockerfile", pinned("Dockerfile", "RUN pip install NLPPlus==2.2.23 \\\nADD https://github.com/VisualText/nlp-engine/releases/download/v4.2.1/nlpl.exe /"), 2);
+	for (const [name, text, old] of cases.oldPins) eq(`old pins: ${name}: ${text}`, oldPinsIn(name, text).length, old);
 
 	const sets = { letters: new Set(["N", "S", "X", "G", "L"]), userFuncs: new Set<string>(), concepts: new Set<string>(), rules: new Set<string>(), builtins: new Set<string>() };
 	const code = "@CODE\n!L.con+N2.pos; L5.x; 1.5;\n";
@@ -588,5 +487,131 @@ else { fs.mkdirSync(text + "_log"); fs.writeFileSync(text + "_log/out.txt", code
 	eq("uri: references removed too", index.references("myFn").length, 0);
 }
 
-console.log(`\nlanguage tests: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+// ---- converting analyzers on disk, with the command line --------------------
+async function convertTests(): Promise<void> {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-convert-"));
+	const home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+	process.env.HOME = process.env.USERPROFILE = path.join(dir, "home"); // where the backups go
+	try {
+		const file = path.join(dir, "work", "ana", "spec", "sub", "a.nlp");
+		const outside = path.join(dir, "work", "ana", "input", "b.nlp");
+		const work = path.join(dir, "work"), ana = path.join(work, "ana");
+		for (const f of [file, outside]) fs.mkdirSync(path.dirname(f), { recursive: true });
+		fs.writeFileSync(path.join(ana, "spec", "analyzer.seq"), "tokenize\tnil\t#\n");
+		// CRLF, and a byte that isn't valid UTF-8.
+		const bytes = (code: string) => Buffer.from(`@CODE\r\n${code}\r\n# caf\xe9\r\n`, "latin1");
+		const old = bytes('G("a") = S("b",1);'), converted = bytes('G.a = S("b",1);');
+		fs.writeFileSync(file, old);
+		fs.writeFileSync(outside, old);
+		let said = "", asked = 0;
+		const say = (l: string) => { said += l + "\n"; };
+		const run = (...args: string[]) => { said = ""; return convertCli(args, { out: say, err: say }); };
+		const answer = (yes: boolean, ...args: string[]) => {
+			said = "";
+			return convertCli(args, { out: say, err: say, ask: async (q) => { asked++; say(q); return yes; } });
+		};
+		const backups = () => { const b = path.join(dir, "home", "nlpplus-backups"); return fs.existsSync(b) ? fs.readdirSync(b).map((n) => path.join(b, n)) : []; };
+
+		eq("convert cli: nobody to ask", await run(work, "--no-check"), 0);
+		check("convert cli: says how to go on", said.includes("Nothing was changed. To convert, add --yes."), said);
+		check("convert cli: lists what stays", /1 variable will stay as written.*\n\s*ana: sub.a\.nlp:2: S\("b",1\)/.test(said), said);
+		eq("convert cli: the answer is no", await answer(false, work, "--no-check"), 0);
+		check("convert cli: asked once", asked === 1 && said.includes("Convert it now? (y/n)"), said);
+		check("convert cli: no changes nothing", fs.readFileSync(file).equals(old) && !backups().length);
+		eq("convert cli: the answer is yes", await answer(true, work, "--no-check"), 0);
+		check("convert cli: every other byte kept", fs.readFileSync(file).equals(converted));
+		check("convert cli: only spec folders", fs.readFileSync(outside).equals(old));
+		const [backup] = backups();
+		check("convert cli: says where the originals are", !!backup && said.includes(`The originals are in ${backup}`), said);
+		check("convert cli: backup laid out like the folder", fs.readFileSync(path.join(backup, "ana", "spec", "sub", "a.nlp")).equals(old));
+		eq("convert cli: again", await answer(true, work), 0);
+		check("convert cli: nothing left to do", said.includes("There is nothing to convert") && asked === 2, said);
+		eq("convert cli: a backup is not an analyzer", await run(backup), 1);
+		fs.writeFileSync(file, old);
+		eq("convert cli: --write still works", await run(ana, "--write", "--no-check"), 0);
+		check("convert cli: a second backup", fs.readFileSync(file).equals(converted) && backups().length === 2);
+		eq("convert cli: no analyzer", await run(path.join(ana, "input")), 1);
+		eq("convert cli: bad option", await run(work, "--wirte"), 2);
+		eq("convert cli: no such folder", await run(path.join(dir, "nowhere")), 2);
+		eq("convert cli: --engine needs a folder", await run(work, "--engine"), 2);
+		fs.writeFileSync(file, old);
+		eq("convert cli: no engine there", await run(work, "--yes", "--engine", dir), 1);
+		check("convert cli: no engine changes nothing", fs.readFileSync(file).equals(old));
+
+		// A home folder that can't take the backup: nothing may change.
+		process.env.HOME = process.env.USERPROFILE = file;
+		eq("convert cli: no backup", await run(work, "--yes", "--no-check"), 1);
+		check("convert cli: no backup, no change", fs.readFileSync(file).equals(old) && said.includes("Could not save the originals"), said);
+		process.env.HOME = process.env.USERPROFILE = path.join(dir, "home");
+
+		// A project that pins an engine too old for dot notation.
+		fs.mkdirSync(path.join(work, ".git"));
+		fs.writeFileSync(path.join(work, "requirements.txt"), "requests\nNLPPlus==2.2.23\n");
+		eq("convert cli: old pin stops it", await answer(true, ana), 1);
+		check("convert cli: old pin named", said.includes("requirements.txt, line 2: NLPPlus==2.2.23  (needs NLPPlus 2.2.109 or later)"), said);
+		check("convert cli: old pin changes nothing", fs.readFileSync(file).equals(old));
+		eq("convert cli: --ignore-pins", await run(ana, "--yes", "--no-check", "--ignore-pins"), 0);
+		fs.rmSync(path.join(work, "requirements.txt"));
+
+		// The check, with a stand-in for the engine: its "generated code" is the pass
+		// file with variables spelled one way. A script can't be an .exe, so not on Windows.
+		if (process.platform === "win32") return;
+		const engineDir = path.join(dir, "engine"), grammar = path.join(engineDir, "data", "rfb", "spec");
+		fs.mkdirSync(grammar, { recursive: true });
+		const engine = (version: string) => fs.writeFileSync(path.join(engineDir, "nlp"), `#!${process.execPath}
+const fs = require("fs"), a = process.argv.slice(2);
+if (a[0] === "--version") { console.log("${version}"); process.exit(0); }
+const ana = a[a.indexOf("-ANA") + 1], text = a[a.length - 1];
+const source = fs.readFileSync(ana + "/spec/sub/a.nlp", "latin1");
+const code = source.includes("CHANGES") ? source : source.replace(/G\\("(\\w+)"\\)/g, "G.$1");
+if (a.includes("-COMPILEANA")) { fs.mkdirSync(ana + "/run"); fs.writeFileSync(ana + "/run/pass1.cpp", code); }
+else if (source.includes("HANGS")) setInterval(() => 0, 1000);
+else { fs.mkdirSync(text + "_log"); fs.writeFileSync(text + "_log/out.txt", code + fs.readFileSync(text)); fs.writeFileSync(text + "_log/id.txt", String(process.pid)); }
+`, { mode: 0o755 });
+		const convert = () => answer(true, work, "--engine", engineDir);
+		engine("5.1.6");
+		fs.writeFileSync(file, old);
+		eq("check: old engine refused", await convert(), 1);
+		check("check: old engine named", said.includes("5.1.6"), said);
+		engine("5.2.0");
+		eq("check: old grammar refused", await convert(), 1);
+		check("check: nothing written yet", fs.readFileSync(file).equals(old));
+		fs.writeFileSync(path.join(grammar, "dotvar.nlp"), "");
+		fs.writeFileSync(path.join(ana, "input", "t.txt"), "hello");
+
+		// A second analyzer, which the stand-in engine sees as changed.
+		const bad = path.join(work, "bad"), badFile = path.join(bad, "spec", "sub", "a.nlp");
+		fs.cpSync(ana, bad, { recursive: true });
+		fs.appendFileSync(badFile, "# CHANGES\n");
+		const badOld = fs.readFileSync(badFile);
+		eq("check: one of two is left alone", await convert(), 1);
+		check("check: the good one is ready", said.includes("1 is ready to convert. It gives the same results as before."), said);
+		check("check: the other is named", /1 will be left alone:\n\s*bad: the converted version would not do the same \(run.pass1\.cpp\)/.test(said), said);
+		check("check: what changes on every run is not a difference", /id\.txt was not compared/.test(said), said);
+		check("check: a file it doesn't use", /it doesn't use sub.a\.nlp, so that was not checked/.test(said), said);
+		check("check: only the good one is converted", fs.readFileSync(file).equals(converted) && fs.readFileSync(badFile).equals(badOld));
+		check("check: leaves the analyzer's folder alone", !fs.existsSync(path.join(ana, "run")));
+
+		// A mistake in the conversion itself.
+		fs.writeFileSync(file, old);
+		const spec = path.join(ana, "spec"), plan = planConversion(spec);
+		plan.changes[0].after = plan.changes[0].after.replace("G.a", "G.b");
+		const verdict = await verifyConversion(openEngine(engineDir), spec, plan, new AbortController().signal);
+		check("check: a wrong conversion is caught", !verdict.same && verdict.summary.includes("pass1.cpp"), verdict.summary);
+
+		// Stopping it while an analyzer runs.
+		fs.appendFileSync(file, "# HANGS\n");
+		const stop = new AbortController(), began = Date.now();
+		setTimeout(() => stop.abort(), 1500);
+		const ended = await verifyConversion(openEngine(engineDir), spec, planConversion(spec), stop.signal).then(() => "finished", () => "stopped");
+		check("check: can be stopped", ended === "stopped" && Date.now() - began < 10000, ended);
+	} finally {
+		for (const [k, v] of Object.entries(home)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+convertTests().then(() => {
+	console.log(`\nlanguage tests: ${passed} passed, ${failed} failed`);
+	process.exit(failed > 0 ? 1 : 0);
+}, (e) => { console.error(e); process.exit(1); });

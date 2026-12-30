@@ -1,5 +1,8 @@
 // Convert NLP++ variables from L("con") to dot notation, L.con (pure).
 //
+// The Python package has its own version of this (nlpplus_command/convert.py in
+// VisualText/py-package-nlpengine). Both must pass dotVariablesCases.json.
+//
 //   L("con")            -> L.con
 //   N("pos",2)          -> N2.pos
 //   N(2)                -> N2

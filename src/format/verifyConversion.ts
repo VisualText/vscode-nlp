@@ -7,7 +7,7 @@
 // Both versions are put in the same folder, one after the other, so the paths in
 // their output are the same too. The analyzer itself is only read.
 
-import { spawnSync } from "child_process";
+import { spawn } from "child_process";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
@@ -20,7 +20,7 @@ const MAX_TEXTS = 3, MAX_TEXT_BYTES = 40000;
 
 export interface Verdict {
 	same: boolean;
-	summary: string;    // one line, for people
+	summary: string;    // why not, for people
 	notes: string[];    // what was not checked
 }
 
@@ -74,13 +74,36 @@ function hash(text: string): string {
 	return crypto.createHash("sha1").update(steady, "latin1").digest("hex");
 }
 
+interface Ran {
+	status: number | null;
+	stdout: string;
+	timedOut: boolean;
+}
+
+// Runs the engine without blocking: in VS Code this is the thread of every extension.
+function runEngine(exe: string, args: string[], cwd: string, timeout: number, signal: AbortSignal): Promise<Ran> {
+	return new Promise((resolve, reject) => {
+		const p = spawn(exe, args, { cwd, signal, stdio: ["ignore", "pipe", "ignore"] });
+		const chunks: Buffer[] = [];
+		let timedOut = false, failure: Error | undefined;
+		const timer = setTimeout(() => { timedOut = true; p.kill("SIGKILL"); }, timeout);
+		p.stdout.on("data", (d: Buffer) => chunks.push(d));
+		p.on("error", (e) => { failure = e; if (p.pid === undefined) { clearTimeout(timer); reject(e); } });
+		p.on("close", (status) => {
+			clearTimeout(timer);
+			if (failure) reject(failure);
+			else resolve({ status, stdout: Buffer.concat(chunks).toString("latin1"), timedOut });
+		});
+	});
+}
+
 interface Outcome {
 	code: Files;
 	codeError?: string;
 	runs: Map<string, Files | "timeout">;
 }
 
-function observe(engine: Engine, analyzer: string, plan: ConversionPlan | undefined, texts: string[], tmp: string): Outcome {
+async function observe(engine: Engine, analyzer: string, plan: ConversionPlan | undefined, texts: string[], tmp: string, signal: AbortSignal): Promise<Outcome> {
 	const copy = path.join(tmp, "analyzers", path.basename(analyzer));
 	fs.rmSync(path.dirname(copy), { recursive: true, force: true });
 	copyAnalyzer(analyzer, copy, texts);
@@ -92,10 +115,9 @@ function observe(engine: Engine, analyzer: string, plan: ConversionPlan | undefi
 		walk(copy, (f) => { const s = fs.statSync(f); all.set(f, `${s.mtimeMs} ${s.size}`); });
 		return all;
 	};
-	const run = (text: string, timeout: number, ...flags: string[]) => {
+	const run = async (text: string, timeout: number, ...flags: string[]) => {
 		const before = stamps();
-		const p = spawnSync(engine.exe, ["-ANA", copy, "-WORK", engine.folder + path.sep, ...flags, path.join(copy, text)],
-			{ cwd: tmp, encoding: "latin1", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+		const p = await runEngine(engine.exe, ["-ANA", copy, "-WORK", engine.folder + path.sep, ...flags, path.join(copy, text)], tmp, timeout, signal);
 		const files: Files = new Map();
 		for (const [file, stamp] of stamps())
 			// dbg.log is only timings.
@@ -105,24 +127,24 @@ function observe(engine: Engine, analyzer: string, plan: ConversionPlan | undefi
 	};
 
 	const outcome: Outcome = { code: new Map(), runs: new Map() };
-	const { p, files } = run(path.join("input", "nlpplus-probe.txt"), CODE_TIMEOUT, "-COMPILEANA");
+	const { p, files } = await run(path.join("input", "nlpplus-probe.txt"), CODE_TIMEOUT, "-COMPILEANA");
 	for (const [file, h] of files) if (/^run[\\/].*\.(cpp|h)$/i.test(file)) outcome.code.set(file, h);
 	if (p.status !== 0 || !outcome.code.size) {
 		const log = path.join(copy, "logs", "make_ana.log");
-		const said = `${fs.existsSync(log) ? fs.readFileSync(log, "latin1") : ""}\n${p.stdout || ""}`;
+		const said = `${fs.existsSync(log) ? fs.readFileSync(log, "latin1") : ""}\n${p.stdout}`;
 		const why = /\[([^\]\n]*(?:error|not found|couldn't)[^\]\n]*)\]/i.exec(said);
-		outcome.codeError = p.error && (p.error as NodeJS.ErrnoException).code === "ETIMEDOUT" ? "it took too long" : why ? why[1] : `exit status ${p.status}`;
+		outcome.codeError = p.timedOut ? "it took too long" : why ? why[1] : `exit status ${p.status}`;
 		return outcome;
 	}
 	for (const text of texts) {
-		const r = run(text, RUN_TIMEOUT);
-		if (r.p.error && (r.p.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+		const r = await run(text, RUN_TIMEOUT);
+		if (r.p.timedOut) {
 			outcome.runs.set(text, "timeout");
 			continue;
 		}
 		r.files.set("(exit status)", String(r.p.status));
 		// What the analyzer printed; the engine's own messages are in brackets.
-		r.files.set("(printed)", hash((r.p.stdout || "").split(/\r?\n/).filter((l) => !l.startsWith("[")).join("\n")));
+		r.files.set("(printed)", hash(r.p.stdout.split(/\r?\n/).filter((l) => !l.startsWith("[")).join("\n")));
 		outcome.runs.set(text, r.files);
 	}
 	return outcome;
@@ -142,46 +164,45 @@ function unusedFiles(specDir: string, plan: ConversionPlan): string[] {
 	return plan.changes.map((c) => path.relative(specDir, c.file)).filter((f) => !used.has(path.basename(f).replace(/\.\w+$/, "").toLowerCase()));
 }
 
-export function verifyConversion(engine: Engine, specDir: string, plan: ConversionPlan, withRuns: boolean): Verdict {
+export async function verifyConversion(engine: Engine, specDir: string, plan: ConversionPlan, signal: AbortSignal): Promise<Verdict> {
 	const no = (summary: string): Verdict => ({ same: false, summary, notes: [] });
-	if (path.basename(specDir).toLowerCase() !== "spec") return no("can't be checked: its folder isn't named spec");
+	if (path.basename(specDir).toLowerCase() !== "spec") return no("it can't be checked, because its folder isn't named spec");
 	const analyzer = path.dirname(specDir);
-	const texts = withRuns ? pickTexts(analyzer) : [];
+	const texts = pickTexts(analyzer);
 	const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "nlp-verify-")));
 	try {
 		fs.mkdirSync(path.join(tmp, "tmp")); // the engine logs here
-		const before = observe(engine, analyzer, undefined, texts, tmp);
-		if (before.codeError) return no(`can't be checked: the engine can't build the original (${before.codeError})`);
-		const after = observe(engine, analyzer, plan, texts, tmp);
-		if (after.codeError) return no(`DIFFERENT: the engine can't build the converted analyzer (${after.codeError})`);
+		const before = await observe(engine, analyzer, undefined, texts, tmp, signal);
+		if (before.codeError) return no(`it already has a problem, before converting (${before.codeError})`);
+		const after = await observe(engine, analyzer, plan, texts, tmp, signal);
+		if (after.codeError) return no(`the converted version doesn't load (${after.codeError})`);
 		const code = differences(before.code, after.code);
-		if (code.length) return no(`DIFFERENT: the generated code is not the same (${list(code)})`);
+		if (code.length) return no(`the converted version would not do the same (${list(code)})`);
 
 		const notes: string[] = [];
-		let compared = 0, again: Outcome | undefined;
+		let again: Outcome | undefined;
 		for (const text of texts) {
 			const a = before.runs.get(text), b = after.runs.get(text);
 			if (!a || !b || a === "timeout" || b === "timeout") {
-				notes.push(`${text}: not compared, it ran for over ${RUN_TIMEOUT / 1000} seconds`);
+				notes.push(`${text} was not compared, because it ran for over ${RUN_TIMEOUT / 1000} seconds.`);
 				continue;
 			}
 			let files = differences(a, b);
 			if (files.length) {
 				// Does the original itself write something else each time?
-				again = again || observe(engine, analyzer, undefined, texts, tmp);
+				again = again || await observe(engine, analyzer, undefined, texts, tmp, signal);
 				const c = again.runs.get(text);
 				const unsteady = new Set(c && c !== "timeout" ? differences(a, c) : []);
 				const own = files.filter((f) => unsteady.has(f));
 				files = files.filter((f) => !unsteady.has(f));
-				if (own.length) notes.push(`${text}: not compared, the original also writes something else each time: ${list(own)}`);
+				if (own.length) notes.push(`${list(own)} was not compared, because the original also writes it differently each time.`);
 			}
-			if (files.length) return no(`DIFFERENT: ${text} gives another result (${list(files)})`);
-			compared++;
+			if (files.length) return no(`the converted version gives another result for ${text} (${list(files)})`);
 		}
 		const unused = unusedFiles(specDir, plan);
-		if (unused.length) notes.push(`not checked, analyzer.seq doesn't run them: ${list(unused)}`);
-		return { same: true, summary: `same: ${before.code.size} generated files${withRuns ? `, ${compared} texts` : ""}`, notes };
+		if (unused.length) notes.push(`it doesn't use ${list(unused)}, so ${unused.length === 1 ? "that was" : "those were"} not checked.`);
+		return { same: true, summary: "", notes };
 	} finally {
-		fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
+		fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 	}
 }

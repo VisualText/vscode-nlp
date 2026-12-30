@@ -121,32 +121,35 @@ processes directly, without a shell, may need that full name.
 ## Converting variables to dot notation
 
 NLP++ engine 5.2.0 lets you write `L("con")` as `L.con` and `N("pos",2)` as `N2.pos`. The package
-also installs a command that converts existing analyzers, every one at or under the folders you give:
+also installs a command that converts the analyzers you already have:
 
 ```sh
-nlpplus-convert-variables path/to/analyzers           # shows what would change
-nlpplus-convert-variables path/to/analyzers --write   # changes the files
+nlpplus-convert-variables my-analyzers
 ```
 
-Names, strings, comments and rules stay as they are, and the converted analyzers do exactly what
-they did before. There is no undo, so commit first. Engines before 5.2.0 can't read the result.
+It checks on a copy that every analyzer in the folder still gives the same results, tells you what it
+found, and asks before it changes anything:
 
-To prove that nothing changed for your analyzers, add `--verify`:
+```
+Found 20 analyzers. Checking that converting changes nothing in what they do...
 
-```sh
-nlpplus-convert-variables path/to/analyzers --verify --write
+  19 are ready to convert. They give the same results as before.
+  1 will be left alone:
+    addresses: it already has a problem, before converting (Syntax error.)
+
+Convert the 19 analyzers now? (y/n)
 ```
 
-On a copy of each analyzer, the engine must generate the same C++ before and after the conversion, and
-get the same results from up to three texts in the analyzer's own `input` folder. Only the analyzers
-that pass are changed. This runs the analyzers; `--no-runs` compares the generated C++ only.
+The originals are saved in the `nlpplus-backups` folder of your home folder. To undo, copy them back.
 
-It uses the engine of the VS Code extension. For another, give the folder that holds `nlp.exe` and
-`data`: `--engine path/to/nlp-engine`, or set `NLP_ENGINE`.
+It checks with the engine of the VS Code extension. If you don't have that, add `--engine` and the
+folder of an NLP++ engine. If your project uses an engine that is too old to read dot notation, the
+command says so and stops, so that you can update it first.
 
-If the project pins an engine that is too old, such as `NLPPlus==2.2.23` in `requirements.txt`, the
-command says where and writes nothing. Update it to NLPPlus 2.2.109, nlpplus 1.3.106 or later first. For
-a pin that these analyzers don't run on, use `--ignore-pins`.
+In VS Code, right-click an analyzer or a folder and choose **Convert to Dot Notation**. With Python,
+use `nlpplus convert my-analyzers`.
+
+For scripts, `--yes` converts without asking. `--help` lists the other options.
 
 ## Settings
 

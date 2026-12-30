@@ -11,8 +11,8 @@ import { TextFile } from './textFile';
 import { anaSubDir } from './analyzer';
 import { NLPCompile } from './compile';
 import { regressionRunner } from './regression';
-import { DOT_VARIABLES_ENGINE } from './format/dotVariables';
-import { planConversion, writeConversion } from './format/convertFiles';
+import { checkAnalyzers, convertAnalyzers, count, findAnalyzers, hasWork, isReady, pinLines, report, staysAsIs } from './format/convertJob';
+import { engineProblem, findOldPins, openEngine, projectOf } from './format/engineCheck';
 
 export enum analyzerItemType { ANALYZER, FOLDER, NLP, SEQUENCE, ECL, MANIFEST, FILE, README }
 
@@ -234,6 +234,7 @@ export class AnalyzerView {
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.compileAnalyzerOnly', resource => this.compileAnalyzerOnly(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.deployCompiledAnalyzer', resource => this.deployCompiledAnalyzer(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.convertVariables', resource => this.convertVariables(resource)));
+		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.convertAllVariables', () => this.convertVariables(undefined, visualText.getWorkspaceFolder().fsPath)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.runRegressionTest', resource => this.runRegressionTest(resource)));
 		ctx.subscriptions.push(vscode.commands.registerCommand('analyzerView.blessRegression', resource => this.blessRegression(resource)));
 
@@ -909,7 +910,7 @@ export class AnalyzerView {
 
 	// Resolve the analyzer directory for a regression command: the clicked tree
 	// item, else the loaded analyzer, else undefined.
-	private resolveRegressAnalyzerDir(analyzerItem: AnalyzerItem): vscode.Uri | undefined {
+	private resolveRegressAnalyzerDir(analyzerItem?: AnalyzerItem): vscode.Uri | undefined {
 		if (analyzerItem && analyzerItem.uri) {
 			return dirfuncs.isDir(analyzerItem.uri.fsPath) ? analyzerItem.uri : vscode.Uri.file(path.dirname(analyzerItem.uri.fsPath));
 		}
@@ -937,59 +938,80 @@ export class AnalyzerView {
 		}
 	}
 
-	// Rewrite L("con") as L.con, and N("pos",2) as N2.pos, in every pass file of
-	// an analyzer, including those not in the sequence.
-	async convertVariables(analyzerItem: AnalyzerItem) {
-		const analyzerDir = this.resolveRegressAnalyzerDir(analyzerItem);
-		if (!analyzerDir) {
+	// Rewrite L("con") as L.con, and N("pos",2) as N2.pos, in an analyzer or in all
+	// those in a folder. Only the analyzers that still do the same are changed.
+	async convertVariables(analyzerItem: AnalyzerItem | undefined, folder = this.resolveRegressAnalyzerDir(analyzerItem)?.fsPath) {
+		const title = 'Convert to Dot Notation';
+		if (!folder) {
 			vscode.window.showWarningMessage('No analyzer loaded. Open an analyzer first.');
 			return;
 		}
-		const name = path.basename(analyzerDir.fsPath);
-		const version = visualText.engineVersion;
-		if (!version || visualText.versionCompare(version, DOT_VARIABLES_ENGINE) < 0) {
-			vscode.window.showWarningMessage(`Dot notation needs NLP++ engine ${DOT_VARIABLES_ENGINE} or later, and this one is ${version || 'of unknown version'}. Nothing was converted.`);
-			return;
-		}
-
-		const specDir = path.join(analyzerDir.fsPath, visualText.ANALYZER_SEQUENCE_FOLDER);
 		try {
 			// The files on disk are what gets converted, so unsaved edits go there first.
 			for (const doc of vscode.workspace.textDocuments) {
-				const inside = path.relative(specDir, doc.uri.fsPath);
+				const inside = path.relative(folder, doc.uri.fsPath);
 				if (doc.isDirty && doc.uri.scheme === 'file' && !inside.startsWith('..') && !path.isAbsolute(inside) && !await doc.save()) {
-					vscode.window.showWarningMessage(`Could not save ${inside}. Nothing was converted.`);
+					vscode.window.showWarningMessage(`Could not save ${inside}. Nothing was changed.`);
 					return;
 				}
 			}
 
-			const plan = planConversion(specDir);
-			const { changes, converted, skipped } = plan;
-			if (!changes.length) {
-				vscode.window.showInformationMessage(`'${name}' has no variables to convert.`);
+			const analyzers = findAnalyzers([folder]);
+			const work = analyzers.filter(hasWork).length;
+			if (!work && !analyzers.some(a => a.problem)) {
+				vscode.window.showInformationMessage(analyzers.length ? 'Nothing to convert: no variables are left in the older notation.' : 'There are no analyzers in this folder.');
 				return;
 			}
 
-			const choice = await vscode.window.showWarningMessage(
-				`Convert ${converted} variables in ${changes.length} files of '${name}' to dot notation?`,
-				{ modal: true, detail: `L("con") becomes L.con, and N("pos",2) becomes N2.pos. Names don't change. This can't be undone from here, so commit or copy the analyzer first. Engines before ${DOT_VARIABLES_ENGINE} can't read the result.` },
-				'Convert');
+			const engine = openEngine(visualText.engineDirectory().fsPath);
+			const problem = engineProblem(engine);
+			if (problem) {
+				vscode.window.showWarningMessage(`${problem} Update the NLP++ engine first. Nothing was changed.`);
+				return;
+			}
+			const project = projectOf(folder);
+			const pins = findOldPins(project);
+			if (pins.length) {
+				const choice = await vscode.window.showWarningMessage('This project uses an NLP++ engine that is too old to read dot notation.', {
+					modal: true,
+					detail: `${pinLines(pins, project).join('\n')}\n\nUpdate it first, then convert. If these analyzers don't run on that engine, you can convert now.`,
+				}, 'Convert Anyway');
+				if (choice !== 'Convert Anyway') return;
+			}
+
+			const finished = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
+				const stop = new AbortController();
+				token.onCancellationRequested(() => stop.abort());
+				progress.report({ message: `checking that ${count(work, 'analyzer')} will still do the same...` });
+				try {
+					await checkAnalyzers(engine, analyzers, stop.signal, done => progress.report({ message: `checked ${done} of ${work}`, increment: 100 / work }));
+					return true;
+				} catch (err) {
+					if (stop.signal.aborted) return false;
+					throw err;
+				}
+			});
+			if (!finished) return;
+
+			const ready = analyzers.filter(isReady).length;
+			const stays = staysAsIs(analyzers);
+			const detail = report(analyzers, true).slice(0, 15);
+			if (stays.length) detail.push(`${count(stays.length, 'variable')} will stay as written, and will still work.`);
+			if (!ready) {
+				vscode.window.showWarningMessage('Nothing was changed.', { modal: true, detail: detail.join('\n') });
+				return;
+			}
+			detail.push('', 'L("con") becomes L.con, and N("pos",2) becomes N2.pos. The originals are saved in a backup folder.');
+			const choice = await vscode.window.showInformationMessage(`Convert ${count(ready, 'analyzer')} to dot notation?`, { modal: true, detail: detail.join('\n') }, 'Convert');
 			if (choice !== 'Convert') return;
 
-			writeConversion(plan);
-
-			let message = `Converted ${converted} variables in ${changes.length} files of '${name}'.`;
-			if (skipped.length) {
-				message += ` ${skipped.length} could not be converted.`;
-				if (await vscode.window.showInformationMessage(message, 'Show') === 'Show') {
-					const doc = await vscode.workspace.openTextDocument({ content: 'Variables left in the older notation:\n\n' + skipped.join('\n') + '\n' });
-					await vscode.window.showTextDocument(doc);
-				}
-				return;
-			}
-			vscode.window.showInformationMessage(message);
+			const result = convertAnalyzers(analyzers);
+			for (const a of result.failed) vscode.window.showErrorMessage(`'${a.name}' was not converted: ${a.problem}`);
+			if (!result.converted.length) return;
+			if (await vscode.window.showInformationMessage(`Converted ${count(result.converted.length, 'analyzer')}. To undo, copy the originals back.`, 'Show Originals') === 'Show Originals')
+				vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(result.backups[0]));
 		} catch (err) {
-			vscode.window.showErrorMessage(`Could not convert '${name}': ${err instanceof Error ? err.message : err}`);
+			vscode.window.showErrorMessage(`Could not convert: ${err instanceof Error ? err.message : err}`);
 		}
 	}
 

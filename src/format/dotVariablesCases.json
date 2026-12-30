@@ -1,0 +1,52 @@
+{
+"about": "Shared by VisualText/vscode-nlp (src/format/dotVariablesCases.json) and VisualText/py-package-nlpengine (tests/data/dot-variables.json), which each have their own code for this. Change both files together. Each case of \"code\" is a statement in a @CODE region.",
+"code": [
+	["local", "L(\"con\") = f(L(\"a\"),G( \"b\" ));", "L.con = f(L.a,G.b);"],
+	["numbered", "N(\"pos\",2) = X(\"$text\" , 3);", "N2.pos = X3.$text;"],
+	["node", "pnvar(N(2),L(\"x\"));", "pnvar(N2,L.x);"],
+	["quoted names", "L(\"from value\") = N(\"-edn\",1);", "L.\"from value\" = N1.\"-edn\";"],
+	["clumped operators", "if (!L(\"a\")&&G(\"b\")<<L(\"c\")) ++L(\"d\");", "if (!L.a&&G.b<<L.c) ++L.d;"],
+	["arrays", "G(\"arr\")[L(\"i\")]", "G.arr[L.i]"],
+	["name starting with a digit", "G(\"5x\")", "G.\"5x\""],
+	["name with other letters", "L(\"caf\u00e9\")", "L.\"caf\u00e9\""],
+	["strings and comments", "\"L(\\\"a\\\")\" << 1; # L(\"a\")\n/* L(\"a\") */", "\"L(\\\"a\\\")\" << 1; # L(\"a\")\n/* L(\"a\") */"],
+	["number on G", "G(\"x\",1)", "G(\"x\",1)"],
+	["computed name", "G(L \"x\")", "G(L \"x\")"],
+	["no arguments", "pnname(N());", "pnname(N());"],
+	["other functions", "NL(\"x\"); ns::L(\"x\");", "NL(\"x\"); ns::L(\"x\");"],
+	["already converted", "L.con = N2.pos;", "L.con = N2.pos;"],
+	["glued to a word", "L(\"a\")b", "L(\"a\")b"],
+	["not closed", "L(\"a\"", "L(\"a\""]
+],
+"files": [
+	["rules are not code", "@RULES\n_x <- L \\( N(\"a\") @@\n", "@RULES\n_x <- L \\( N(\"a\") @@\n"],
+	["code after rules", "@POST\r\nS(\"a\") = N(\"b\",1);\r\n@RULES\r\n_x <- N(\"a\") @@\r\n", "@POST\r\nS.a = N1.b;\r\n@RULES\r\n_x <- N(\"a\") @@\r\n"],
+	["marker inside a line", "@CODE\nL(\"a\"); @RULES L(\"b\");\n", "@CODE\nL.a; @RULES L.b;\n"]
+],
+"skipped": [
+	["@CODE\nS(\"x\",1) = 1;\n", [2, "S(\"x\",1) = 1;"]]
+],
+"oldPins": [
+	["requirements.txt", "NLPPlus==2.2.23", 1],
+	["requirements.txt", "nlpplus == 2.1.8 ; python_version > '3'", 1],
+	["requirements.txt", "NLPPlus[x]==2.2.108", 1],
+	["requirements.txt", "NLPPlus>=2.0,<2.2.100", 1],
+	["requirements.txt", "NLPPlus~=2.1.0", 1],
+	["requirements.txt", "NLPPlus==2.1.*", 1],
+	["requirements.txt", "NLPPlus<=2.2.108", 1],
+	["requirements.txt", "NLPPlus", 0],
+	["requirements.txt", "NLPPlus>=2.2.14", 0],
+	["requirements.txt", "NLPPlus==2.2.109", 0],
+	["requirements.txt", "NLPPlus~=2.2.23", 0],
+	["requirements.txt", "NLPPlus==2.2.*", 0],
+	["requirements.txt", "NLPPlus<3", 0],
+	["requirements.txt", "# NLPPlus==2.2.23", 0],
+	["requirements.txt", "other-NLP==1.0", 0],
+	["pyproject.toml", "nlp = [\"NLPPlus==2.2.23\"]\nother = [\"NLPPlus\"]", 1],
+	["pyproject.toml", "NLPPlus = \"2.2.23\"\nnlpplus = \"^2.2\"", 1],
+	["uv.lock", "[[package]]\nname = \"nlpplus\"\nversion = \"2.2.96\"\n", 1],
+	["package.json", "\"nlpplus\": \"1.3.105\",\n\"nlpplus\": \"~1.2.0\",\n\"nlpplus\": \"^1.3.0\",\n\"nlpplus\": \"1.3.106\"", 2],
+	["package-lock.json", "\"node_modules/nlpplus\": {\n  \"version\": \"1.3.90\",", 1],
+	["Dockerfile", "RUN pip install NLPPlus==2.2.23 \\\nADD https://github.com/VisualText/nlp-engine/releases/download/v4.2.1/nlpl.exe /", 2]
+]
+}

@@ -1849,7 +1849,12 @@
             },
             {
                 "command": "analyzerView.convertVariables",
-                "title": "Convert Variables to Dot Notation",
+                "title": "Convert to Dot Notation",
+                "category": "NLP++"
+            },
+            {
+                "command": "analyzerView.convertAllVariables",
+                "title": "Convert All to Dot Notation",
                 "category": "NLP++"
             },
             {
@@ -2516,6 +2521,11 @@
                     "command": "helpView.createClaudePrompt",
                     "when": "view == analyzerView",
                     "group": "secondary@6"
+                },
+                {
+                    "command": "analyzerView.convertAllVariables",
+                    "when": "view == analyzerView",
+                    "group": "secondary@7"
                 },
                 {
                     "command": "analyzerView.copyPath",
@@ -3388,7 +3398,7 @@
                 },
                 {
                     "command": "analyzerView.convertVariables",
-                    "when": "view == analyzerView && viewItem =~ /.*isAnalyzer.*/",
+                    "when": "view == analyzerView && viewItem =~ /.*(isAnalyzer|isFolder).*/",
                     "group": "edit"
                 },
                 {

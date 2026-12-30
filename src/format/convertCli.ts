@@ -1,144 +1,159 @@
 // nlpplus-convert-variables: convert every analyzer under some folders to dot
 // notation. Shipped in the nlpplus-language-server npm package.
+//
+// NLPPlus, the Python package, has the same command: nlpplus convert.
 
 import * as fs from "fs";
-import * as path from "path";
+import * as readline from "readline";
+import { checkAnalyzers, convertAnalyzers, count, findAnalyzers, hasWork, isReady, pinLines, report, staysAsIs } from "./convertJob";
 import { DOT_VARIABLES_ENGINE } from "./dotVariables";
-import { ConversionPlan, findSpecFolders, planConversion, writeConversion } from "./convertFiles";
 import { Engine, engineProblem, findEngine, findOldPins, openEngine, projectOf } from "./engineCheck";
-import { Verdict, verifyConversion } from "./verifyConversion";
 
-const USAGE = `Usage: nlpplus-convert-variables <folder>... [--verify] [--write]
+const USAGE = `Usage: nlpplus-convert-variables [folder]
 
-Converts the variables of every NLP++ analyzer at or under each folder to dot
-notation: L("con") becomes L.con, and N("pos",2) becomes N2.pos. An analyzer is
-a folder with an analyzer.seq, usually named spec.
+Converts the NLP++ analyzers in a folder to dot notation: L("con") becomes L.con,
+and N("pos",2) becomes N2.pos. Without a folder, it uses the current one.
 
-  --write            Change the files. Without it, only shows what would change.
-  --verify           Check on a copy that each converted analyzer does what it did:
-                     the engine must generate the same C++ from it, and get the same
-                     results from up to 3 of its own input texts. With --write, only
-                     the analyzers that pass are changed. This runs the analyzers.
-  --no-runs          With --verify, compare the generated C++ only. Runs no analyzer.
-  --engine <folder>  The engine to verify with: the folder with nlp.exe and data.
-                     Default: $NLP_ENGINE, or the one of the VS Code extension.
-  --ignore-pins      Write even if the project asks for an engine that is too old.
-  -h, --help         Show this help.
+It first checks, on a copy, that each analyzer still gives the same results. Then
+it asks before it changes anything. The originals are saved in a backup folder.
+
+For scripts:
+  --yes              Convert without asking.
+  --engine <folder>  Check with this NLP++ engine, ${DOT_VARIABLES_ENGINE} or later. Otherwise it
+                     uses $NLP_ENGINE, or the engine of the VS Code extension.
+  --no-check         Convert without checking. Needs no engine.
+  --ignore-pins      Convert even if the project asks for an engine that is too old.
+  -h, --help
   -v, --version
 
-The result needs NLP++ engine ${DOT_VARIABLES_ENGINE} or later. If the project (the git repository of
-the folder) pins an older engine, as in NLPPlus==2.2.23, nothing is written.
-There is no undo, so commit first.
-Exits 0 when done, 1 when something could not be converted, read or verified, 2
-for bad arguments.`;
+Exits with 0 when all is well, 1 when an analyzer was left alone, and 2 when the
+command itself was wrong.`;
 
-const FLAGS = ["--write", "--verify", "--no-runs", "--ignore-pins"];
+export interface Terminal {
+	out: (line: string) => void;
+	err: (line: string) => void;
+	ask?: (question: string) => Promise<boolean>; // without it, nobody is there to answer
+}
 
-export function main(argv: string[], out: (line: string) => void, err: (line: string) => void): number {
-	if (argv.includes("-h") || argv.includes("--help")) {
-		out(USAGE);
-		return 0;
-	}
+export const terminal: Terminal = {
+	out: (l) => console.log(l),
+	err: (l) => console.error(l),
+	ask: process.stdin.isTTY && process.stdout.isTTY ? (question) => new Promise((resolve) => {
+		const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+		rl.on("close", () => resolve(false)); // Ctrl+C or Ctrl+D is a no
+		rl.question(question, (answer) => { resolve(/^\s*y(es)?\s*$/i.test(answer)); rl.close(); });
+	}) : undefined,
+};
+
+export async function main(argv: string[], { out, err, ask }: Terminal = terminal): Promise<number> {
 	const folders: string[] = [];
-	let engineFolder: string | undefined, bad: string | undefined;
+	let yes = false, check = true, ignorePins = false, engineFolder: string | undefined;
 	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === "--engine") {
-			engineFolder = argv[++i];
-			if (!engineFolder || engineFolder.startsWith("-")) bad = "--engine needs a folder";
-		} else if (!argv[i].startsWith("-")) folders.push(argv[i]);
-		else if (!FLAGS.includes(argv[i])) bad = `Unknown option ${argv[i]}`;
+		const arg = argv[i];
+		if (arg === "-h" || arg === "--help") { out(USAGE); return 0; }
+		else if (arg === "--yes" || arg === "-y" || arg === "--write") yes = true; // --write: its name in 4.3.22
+		else if (arg === "--no-check") check = false;
+		else if (arg === "--ignore-pins") ignorePins = true;
+		else if (arg === "--engine" && argv[i + 1] && !argv[i + 1].startsWith("-")) engineFolder = argv[++i];
+		else if (arg.startsWith("-")) {
+			err(arg === "--engine" ? "--engine needs a folder." : `There is no option ${arg}.`);
+			err("To see how to use this command: nlpplus-convert-variables --help");
+			return 2;
+		} else folders.push(arg);
 	}
-	const write = argv.includes("--write"), verify = argv.includes("--verify");
-	if (!verify && (engineFolder || argv.includes("--no-runs"))) bad = bad || "--engine and --no-runs go with --verify";
-	if (bad || !folders.length) {
-		err(`${bad || "No folder given"}\n`);
-		err(USAGE);
-		return 2;
-	}
-
-	const specs = new Set<string>();
-	for (const folder of folders) {
+	if (!folders.length) folders.push(process.cwd());
+	for (const folder of folders)
 		if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
-			err(`Not a folder: ${folder}`);
+			err(`There is no folder ${folder}`);
 			return 2;
 		}
-		try {
-			for (const spec of findSpecFolders(path.resolve(folder))) specs.add(spec);
-		} catch (e) {
-			err(`Could not read ${folder}: ${e instanceof Error ? e.message : e}`);
-			return 1;
-		}
+
+	let analyzers;
+	try {
+		analyzers = findAnalyzers(folders);
+	} catch (e) {
+		err(`Could not read the folder: ${e instanceof Error ? e.message : e}`);
+		return 1;
 	}
-	if (!specs.size) {
-		err("No analyzers found: no folder here has an analyzer.seq.");
+	if (!analyzers.length) {
+		err(`There are no NLP++ analyzers in ${folders.join(", ")}`);
+		return 1;
+	}
+	const work = analyzers.filter(hasWork).length;
+	if (!work && !analyzers.some((a) => a.problem)) {
+		out(`Found ${count(analyzers.length, "analyzer")}. There is nothing to convert.`);
+		return 0;
+	}
+
+	const pins = ignorePins ? [] : [...new Set(folders.map(projectOf))].flatMap(findOldPins);
+	if (pins.length) {
+		err("This project uses an NLP++ engine that is too old to read dot notation:\n");
+		for (const l of pinLines(pins, process.cwd())) err(`  ${l}`);
+		err("\nUpdate it first, then run this again. Nothing was changed.");
+		err("(If these analyzers don't run on that engine, add --ignore-pins.)");
 		return 1;
 	}
 
-	let engine: Engine | undefined;
-	if (verify) {
+	if (check && work) {
+		let engine: Engine | undefined, problem: string | undefined;
 		try {
 			engine = engineFolder ? openEngine(engineFolder) : findEngine();
+			problem = engine ? engineProblem(engine) : "There is no NLP++ engine here to check with. Install the NLP++ extension for VS Code, or add --engine and the engine's folder.";
 		} catch (e) {
-			err(e instanceof Error ? e.message : String(e));
-			return 1;
+			problem = e instanceof Error ? e.message : String(e);
 		}
-		const problem = engine ? engineProblem(engine) : "No NLP++ engine found to verify with. Give its folder with --engine.";
 		if (!engine || problem) {
-			err(problem!);
+			err(`${problem}\nNothing was changed.`);
 			return 1;
 		}
-		out(`Verifying with engine ${engine.version}: ${engine.exe}\n`);
-	}
-
-	const pins = [...new Set(folders.map(projectOf))].flatMap(findOldPins);
-	if (pins.length) {
-		err(`This project asks for an engine that can't read dot notation:`);
-		for (const p of pins) err(`  ${path.relative(process.cwd(), p.file) || p.file}:${p.line}: ${p.text}  (needs ${p.needs} or later)`);
-		if (write && !argv.includes("--ignore-pins")) {
-			err(`Nothing was changed. Update it first, or use --ignore-pins if these analyzers don't run on it.`);
-			return 1;
-		}
-		err("");
-	}
-
-	let unverified = 0;
-	let variables = 0, files = 0, analyzers = 0, skipped = 0, failed = 0;
-	for (const spec of specs) {
-		const name = path.relative(process.cwd(), spec) || ".";
-		let plan: ConversionPlan;
-		let verdict: Verdict | undefined;
+		out(`Found ${count(analyzers.length, "analyzer")}. Checking that converting changes nothing in what they do...`);
+		const stop = new AbortController(), onInterrupt = () => stop.abort();
+		process.once("SIGINT", onInterrupt);
 		try {
-			plan = planConversion(spec);
-			if (engine && plan.changes.length) {
-				verdict = verifyConversion(engine, spec, plan, !argv.includes("--no-runs"));
-				if (!verdict.same) {
-					err(`${name}: ${verdict.summary}${write ? ". Not converted" : ""}`);
-					unverified++;
-					continue;
-				}
-			}
-			if (write) writeConversion(plan);
+			await checkAnalyzers(engine, analyzers, stop.signal, (done) => { if (ask && work > 1) out(`  checked ${done} of ${work}`); });
 		} catch (e) {
-			err(`${name}: not converted: ${e instanceof Error ? e.message : e}`);
-			failed++;
-			continue;
+			err(stop.signal.aborted ? "\nStopped. Nothing was changed." : `${e instanceof Error ? e.message : e}\nNothing was changed.`);
+			return 1;
+		} finally {
+			process.removeListener("SIGINT", onInterrupt);
 		}
-		if (plan.changes.length) {
-			analyzers++;
-			files += plan.changes.length;
-			variables += plan.converted;
-			out(`${name}: ${plan.converted} variables in ${plan.changes.length} files${verdict ? ` (${verdict.summary})` : ""}`);
-			if (verdict) for (const n of verdict.notes) out(`  ${n}`);
-		}
-		skipped += plan.skipped.length;
-		for (const s of plan.skipped) out(`  left as is: ${path.join(name, s)}`);
-	}
+	} else out(`Found ${count(analyzers.length, "analyzer")}.`);
 
 	out("");
-	out(`${write ? "Converted" : "Would convert"} ${variables} variables in ${files} files of ${analyzers} analyzers (${specs.size} found).`);
-	if (skipped) out(`${skipped} variables left in the older notation, which still works.`);
-	if (unverified) err(`${unverified} analyzers did not pass --verify${write ? " and were not changed" : ""}.`);
-	if (failed) err(`${failed} analyzers could not be converted.`);
-	if (!write && variables) out(`Nothing was changed. Commit your work, then run again with --write.`);
-	return failed || unverified ? 1 : 0;
+	for (const l of report(analyzers, check)) out(`  ${l}`);
+	const stays = staysAsIs(analyzers);
+	if (stays.length) {
+		out(`  ${count(stays.length, "variable")} will stay as written, and will still work:`);
+		for (const s of stays.slice(0, 5)) out(`    ${s}`);
+		if (stays.length > 5) out(`    and ${stays.length - 5} more`);
+	}
+	out("");
+
+	const ready = analyzers.filter(isReady).length, leftAlone = analyzers.some((a) => a.problem) ? 1 : 0;
+	if (!ready) {
+		out("Nothing was changed.");
+		return leftAlone;
+	}
+	if (!yes) {
+		if (!ask) {
+			out("Nothing was changed. To convert, add --yes.");
+			return leftAlone;
+		}
+		if (!await ask(`Convert ${ready === 1 ? "it" : `the ${ready} analyzers`} now? (y/n) `)) {
+			out("Nothing was changed.");
+			return leftAlone;
+		}
+	}
+	let result;
+	try {
+		result = convertAnalyzers(analyzers);
+	} catch (e) {
+		err(`Could not save the originals: ${e instanceof Error ? e.message : e}\nNothing was changed.`);
+		return 1;
+	}
+	for (const a of result.failed) err(`${a.name} was not converted: ${a.problem}`);
+	out(`Converted ${count(result.converted.length, "analyzer")}.`);
+	out(`The originals are in ${result.backups.join(" and ")}`);
+	out("To undo, copy them back over your folder.");
+	return leftAlone || result.failed.length ? 1 : 0;
 }
