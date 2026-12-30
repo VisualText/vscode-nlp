@@ -7,6 +7,7 @@
 // extraction, completion region context, and the built-in data tables.
 
 import { convertToDotVariables } from "../format/dotVariables";
+import { main as convertCli } from "../format/convertCli";
 import { analyzeSymbols, declaredSymbols } from "./symbols";
 import { computeProblems } from "./diagnostics";
 import { parseEngineErrors } from "./engineErrors";
@@ -17,6 +18,7 @@ import { foldingRanges } from "./folding";
 import { RENAMED_SCOPES, migrateScope, migrateTokenColors } from "./scopeMigration";
 import * as fs from "fs";
 import * as path from "path";
+import * as os from "os";
 import { RuleLocator, visualColumn } from "./ruleLocator";
 import { classifyTokens } from "./semanticTokens";
 import { findUnknownCalls, levenshtein } from "./quickfix";
@@ -363,6 +365,36 @@ attr=value
 	same("already converted", 'L.con = N2.pos;');
 	eq("dot variables: rules untouched", convertToDotVariables('@RULES\n_x <- L \\( N("a") @@\n').converted, 0);
 	eq("dot variables: skipped are reported", convertToDotVariables('@CODE\nS("x",1) = 1;\n').skipped[0]?.text, 'S("x",1) = 1;');
+
+	// The command line, on files: a dry run, a write, and a second write with nothing to do.
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-convert-"));
+	try {
+		const file = path.join(dir, "ana", "spec", "sub", "a.nlp");
+		const outside = path.join(dir, "ana", "input", "b.nlp");
+		for (const f of [file, outside]) fs.mkdirSync(path.dirname(f), { recursive: true });
+		fs.writeFileSync(path.join(dir, "ana", "spec", "analyzer.seq"), "tokenize\tnil\t#\n");
+		// CRLF, and a byte that isn't valid UTF-8.
+		const bytes = (code: string) => Buffer.from(`@CODE\r\n${code}\r\n# caf\xe9\r\n`, "latin1");
+		const old = bytes('G("a") = S("b",1);');
+		fs.writeFileSync(file, old);
+		fs.writeFileSync(outside, old);
+		let said = "";
+		const run = (...args: string[]) => { said = ""; const say = (l: string) => { said += l + "\n"; }; return convertCli(args, say, say); };
+		eq("convert cli: dry run exits 0", run(dir), 0);
+		check("convert cli: dry run reports", said.includes("Would convert 1 variables in 1 files of 1 analyzers"), said);
+		check("convert cli: dry run lists what stays", /a\.nlp:2: S\("b",1\)/.test(said), said);
+		check("convert cli: dry run writes nothing", fs.readFileSync(file).equals(old));
+		eq("convert cli: write exits 0", run("--write", path.join(dir, "ana")), 0);
+		check("convert cli: every other byte kept", fs.readFileSync(file).equals(bytes('G.a = S("b",1);')));
+		check("convert cli: only spec folders", fs.readFileSync(outside).equals(old));
+		run(dir, "--write");
+		check("convert cli: nothing left to do", said.includes("Converted 0 variables"), said);
+		eq("convert cli: no analyzer", run(path.join(dir, "ana", "input")), 1);
+		eq("convert cli: bad option", run(dir, "--wirte"), 2);
+		eq("convert cli: no folder", run(), 2);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
 
 	const sets = { letters: new Set(["N", "S", "X", "G", "L"]), userFuncs: new Set<string>(), concepts: new Set<string>(), rules: new Set<string>(), builtins: new Set<string>() };
 	const code = "@CODE\n!L.con+N2.pos; L5.x; 1.5;\n";

@@ -22,11 +22,14 @@ const cp = require("child_process");
 
 const root = path.resolve(__dirname, "..");
 
+// Bundles for the npm package in language-server/, not for the extension.
+const NPM_ONLY = ["convertVariables.js"];
+
 function expectedBundles() {
 	// The config is an array of webpack configs, one per process.
 	const configs = require(path.join(root, "webpack.config.js"));
 	const list = Array.isArray(configs) ? configs : [configs];
-	return list.map((c) => c.output && c.output.filename).filter(Boolean);
+	return list.map((c) => c.output && c.output.filename).filter((f) => f && !NPM_ONLY.includes(f));
 }
 
 function findVsix() {

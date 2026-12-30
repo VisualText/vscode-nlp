@@ -22,12 +22,14 @@
         "nlp"
     ],
     "bin": {
-        "nlpplus-language-server": "bin/nlpplus-language-server.js"
+        "nlpplus-language-server": "bin/nlpplus-language-server.js",
+        "nlpplus-convert-variables": "bin/nlpplus-convert-variables.js"
     },
     "main": "dist/server.js",
     "files": [
         "bin/",
         "dist/server.js",
+        "dist/convertVariables.js",
         "LICENSE",
         "README.md"
     ],

@@ -19,10 +19,11 @@ const root = path.resolve(__dirname, "..");
 const pkgDir = path.join(root, "language-server");
 const run = (cmd, cwd = root) => execSync(cmd, { cwd, stdio: "inherit" });
 
-run("npx webpack --mode production --devtool hidden-source-map --config-name server");
+run("npx webpack --mode production --devtool hidden-source-map --config-name server --config-name convertVariables");
 
 fs.mkdirSync(path.join(pkgDir, "dist"), { recursive: true });
-fs.copyFileSync(path.join(root, "dist", "server.js"), path.join(pkgDir, "dist", "server.js"));
+for (const bundle of ["server.js", "convertVariables.js"])
+	fs.copyFileSync(path.join(root, "dist", bundle), path.join(pkgDir, "dist", bundle));
 fs.copyFileSync(path.join(root, "LICENSE"), path.join(pkgDir, "LICENSE"));
 
 const version = require(path.join(root, "package.json")).version;

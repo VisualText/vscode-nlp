@@ -11,7 +11,8 @@ import { TextFile } from './textFile';
 import { anaSubDir } from './analyzer';
 import { NLPCompile } from './compile';
 import { regressionRunner } from './regression';
-import { convertToDotVariables, DOT_VARIABLES_ENGINE } from './format/dotVariables';
+import { DOT_VARIABLES_ENGINE } from './format/dotVariables';
+import { planConversion, writeConversion } from './format/convertFiles';
 
 export enum analyzerItemType { ANALYZER, FOLDER, NLP, SEQUENCE, ECL, MANIFEST, FILE, README }
 
@@ -962,22 +963,8 @@ export class AnalyzerView {
 				}
 			}
 
-			// latin1 keeps every byte of a file in any encoding.
-			const changes: { file: string, before: string, after: string }[] = [];
-			const skipped: string[] = [];
-			let converted = 0;
-			for (const entry of fs.readdirSync(specDir, { recursive: true, encoding: 'utf8' })) {
-				if (!/\.(nlp|pat)$/i.test(entry)) continue;
-				const file = path.join(specDir, entry);
-				if (!fs.statSync(file).isFile()) continue;
-				const before = fs.readFileSync(file, 'latin1');
-				const result = convertToDotVariables(before);
-				for (const skip of result.skipped)
-					skipped.push(`${entry}:${before.slice(0, skip.start).split('\n').length}: ${skip.text}`);
-				if (!result.converted) continue;
-				converted += result.converted;
-				changes.push({ file, before, after: result.text });
-			}
+			const plan = planConversion(specDir);
+			const { changes, converted, skipped } = plan;
 			if (!changes.length) {
 				vscode.window.showInformationMessage(`'${name}' has no variables to convert.`);
 				return;
@@ -989,24 +976,7 @@ export class AnalyzerView {
 				'Convert');
 			if (choice !== 'Convert') return;
 
-			// A file edited while the question was open is newer than what was converted.
-			if (changes.some(c => fs.readFileSync(c.file, 'latin1') !== c.before)) {
-				vscode.window.showWarningMessage('A pass file changed in the meantime. Nothing was converted; please try again.');
-				return;
-			}
-			const written: typeof changes = [];
-			try {
-				for (const change of changes) {
-					written.push(change);
-					fs.writeFileSync(change.file, change.after, 'latin1');
-				}
-			} catch (err) {
-				// All or nothing: put back the files already written.
-				for (const change of written) {
-					try { fs.writeFileSync(change.file, change.before, 'latin1'); } catch { /* the first error is the one to report */ }
-				}
-				throw err;
-			}
+			writeConversion(plan);
 
 			let message = `Converted ${converted} variables in ${changes.length} files of '${name}'.`;
 			if (skipped.length) {
