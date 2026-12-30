@@ -1467,6 +1467,42 @@
         ],
         "description": "Output concept."
     },
+    "For Loop Concept": {
+        "prefix": ["for CON"],
+        "body": [
+            "for (L(\"${1:con}\") = down(L(\"${2:parent}\")); L(\"$1\"); L(\"$1\") = next(L(\"$1\"))) {",
+            "\t$0",
+            "}"
+        ],
+        "description": "For loop over the children of a concept."
+    },
+    "For Loop Node": {
+        "prefix": ["for NODE"],
+        "body": [
+            "for (L(\"${1:node}\") = pndown(L(\"${2:parent}\")); L(\"$1\"); L(\"$1\") = pnnext(L(\"$1\"))) {",
+            "\t$0",
+            "}"
+        ],
+        "description": "For loop over the children of a parse tree node."
+    },
+    "For Loop Attr": {
+        "prefix": ["for Attr"],
+        "body": [
+            "for (L(\"${1:attr}\") = findattrs(L(\"${2:con}\")); L(\"$1\"); L(\"$1\") = nextattr(L(\"$1\"))) {",
+            "\t$0",
+            "}"
+        ],
+        "description": "For loop over the attributes of a concept."
+    },
+    "For Loop Val": {
+        "prefix": ["for Val"],
+        "body": [
+            "for (L(\"${1:val}\") = findvals(L(\"${2:con}\"),\"${3:attr}\"); L(\"$1\"); L(\"$1\") = nextval(L(\"$1\"))) {",
+            "\t$0",
+            "}"
+        ],
+        "description": "For loop over the values of an attribute."
+    },
     "While Loop Concept": {
         "prefix": ["while CON"],
         "body": [

@@ -25,7 +25,8 @@ export const REGION_MARKERS: Record<string, string> = {
 
 // Control-flow / statement keywords (grammar: keyword.other.nlp).
 export const KEYWORDS = [
-	"cap", "cout", "else", "gp", "group", "if", "inc", "return", "while",
+	"break", "cap", "continue", "cout", "else", "for", "gp", "group", "if", "inc",
+	"return", "while",
 ];
 
 // Rule-element modifiers inside @RULES (grammar: entity.other.attribute-name.nlp).
