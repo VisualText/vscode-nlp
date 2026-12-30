@@ -6,6 +6,7 @@
 // it can gate CI. Covers symbols, diagnostics, engine-error parsing, KB-concept
 // extraction, completion region context, and the built-in data tables.
 
+import { convertToDotVariables } from "../format/dotVariables";
 import { analyzeSymbols, declaredSymbols } from "./symbols";
 import { computeProblems } from "./diagnostics";
 import { parseEngineErrors } from "./engineErrors";
@@ -341,6 +342,31 @@ attr=value
 	// A single-line rule produces no per-rule fold (region still folds if multi-line).
 	check("folding: single-line rule not folded",
 		!foldingRanges("@RULES\n_x <- a @@\n_y <- b @@\n").some((f) => f.start === f.end));
+}
+
+// ---- dot notation for variables --------------------------------------------
+{
+	const conv = (code: string) => convertToDotVariables(`@CODE\n${code}\n@@CODE\n`).text.slice(6, -8);
+	const same = (name: string, code: string) => eq(`dot variables: ${name}`, conv(code), code);
+	eq("dot variables: local", conv('L("con") = f(L("a"),G( "b" ));'), "L.con = f(L.a,G.b);");
+	eq("dot variables: numbered", conv('N("pos",2) = X("$text" , 3);'), "N2.pos = X3.$text;");
+	eq("dot variables: node", conv("pnvar(N(2),L(\"x\"));"), "pnvar(N2,L.x);");
+	eq("dot variables: quoted names", conv('L("from value") = N("-edn",1);'), 'L."from value" = N1."-edn";');
+	eq("dot variables: clumped operators", conv('if (!L("a")&&G("b")<<L("c")) ++L("d");'), "if (!L.a&&G.b<<L.c) ++L.d;");
+	eq("dot variables: arrays", conv('G("arr")[L("i")]'), "G.arr[L.i]");
+	eq("dot variables: name starting with a digit", conv('G("5x")'), 'G."5x"');
+	same("strings and comments", '"L(\\"a\\")" << 1; # L("a")\n/* L("a") */');
+	same("number on G", 'G("x",1)');
+	same("computed name", 'G(L "x")');
+	same("no arguments", "pnname(N());");
+	same("other functions", 'NL("x"); ns::L("x");');
+	same("already converted", 'L.con = N2.pos;');
+	eq("dot variables: rules untouched", convertToDotVariables('@RULES\n_x <- L \\( N("a") @@\n').converted, 0);
+	eq("dot variables: skipped are reported", convertToDotVariables('@CODE\nS("x",1) = 1;\n').skipped[0]?.text, 'S("x",1) = 1;');
+
+	const sets = { letters: new Set(["N", "S", "X", "G", "L"]), userFuncs: new Set<string>(), concepts: new Set<string>(), rules: new Set<string>(), builtins: new Set<string>() };
+	const code = "@CODE\n!L.con+N2.pos; L5.x; 1.5;\n";
+	eq("dot variables: letters colored", classifyTokens(code, sets).map((t) => code.substr(t.start, t.length)).join(" "), "L N2");
 }
 
 // ---- semantic tokens -------------------------------------------------------

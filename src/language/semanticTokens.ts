@@ -26,6 +26,10 @@ export interface SymbolSets {
 	builtins: Set<string>;  // lowercased built-in names -> function
 }
 
+// Dot notation, L.con and N2.pos: the letter colors like the L of L("con").
+// Operators clump with it when there is no space, as in "!L.con".
+const DOT_VARIABLE = /(?:^|[^\w$.:\\])(([GLNSX])(?:(?<=[NX])\d+)?)\.(?=[A-Za-z_$]|$)/g;
+
 const IDENT = /^_?[A-Za-z][\w]*$/;
 
 // Classify each identifier Word token. Precedence: node accessor, then
@@ -34,7 +38,14 @@ const IDENT = /^_?[A-Za-z][\w]*$/;
 export function classifyTokens(src: string, sets: SymbolSets): SemToken[] {
 	const out: SemToken[] = [];
 	for (const t of tokenize(src)) {
-		if (t.kind !== TokenKind.Word || !IDENT.test(t.text)) continue;
+		if (t.kind !== TokenKind.Word) continue;
+		if (!IDENT.test(t.text)) {
+			DOT_VARIABLE.lastIndex = 0;
+			for (let m = DOT_VARIABLE.exec(t.text); m; m = DOT_VARIABLE.exec(t.text))
+				if (sets.letters.has(m[2]))
+					out.push({ start: t.start + m.index + m[0].length - 1 - m[1].length, length: m[1].length, type: "macro" });
+			continue;
+		}
 		const w = t.text;
 		let type: SemType | undefined;
 		if (sets.letters.has(w)) type = "macro";

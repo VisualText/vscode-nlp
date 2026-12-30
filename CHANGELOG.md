@@ -3,6 +3,12 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### Unreleased
+Dot notation for variables (NLP++ engine 5.2.0).
+
+- **Convert Variables to Dot Notation.** Right-click an analyzer to rewrite `L("con")` as `L.con`, `N("pos",2)` as `N2.pos`, `N(2)` as `N2` and `L("from value")` as `L."from value"` in all its pass files. Names, strings, comments and rules don't change, and the converted analyzer does exactly what it did before. It needs engine 5.2.0 or later. Both notations stay valid, and a file can mix them.
+- **Dot notation is colored.** The letter of `L.con` is colored like the one of `L("con")`.
+
 ### 4.3.21
 The language features catch up with engine 5.1.0.
 

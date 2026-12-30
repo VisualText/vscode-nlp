@@ -1848,6 +1848,11 @@
                 }
             },
             {
+                "command": "analyzerView.convertVariables",
+                "title": "Convert Variables to Dot Notation",
+                "category": "NLP++"
+            },
+            {
                 "command": "analyzerView.compileAnalyzer",
                 "title": "Compile Analyzer and KB to C++ Library",
                 "icon": {
@@ -3380,6 +3385,11 @@
                     "command": "outputView.deleteOutput",
                     "when": "view == outputView && viewItem != input",
                     "group": "inline@4"
+                },
+                {
+                    "command": "analyzerView.convertVariables",
+                    "when": "view == analyzerView && viewItem =~ /.*isAnalyzer.*/",
+                    "group": "edit"
                 },
                 {
                     "command": "analyzerView.compileAnalyzer",
