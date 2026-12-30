@@ -3,6 +3,10 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### Unreleased
+- **`nlpplus-convert-variables --verify`** proves on a copy that each converted analyzer does what it did before: the engine generates the same C++ from it, and it gets the same results from its own texts. With `--write`, only the analyzers that pass are changed.
+- **It won't convert for an engine that is too old.** If the project pins one, such as `NLPPlus==2.2.23`, it says where and changes nothing.
+
 ### 4.3.22
 Dot notation for variables (NLP++ engine 5.2.0) and the new loops (engine 5.1.7).
 

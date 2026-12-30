@@ -131,6 +131,23 @@ nlpplus-convert-variables path/to/analyzers --write   # changes the files
 Names, strings, comments and rules stay as they are, and the converted analyzers do exactly what
 they did before. There is no undo, so commit first. Engines before 5.2.0 can't read the result.
 
+To prove that nothing changed for your analyzers, add `--verify`:
+
+```sh
+nlpplus-convert-variables path/to/analyzers --verify --write
+```
+
+On a copy of each analyzer, the engine must generate the same C++ before and after the conversion, and
+get the same results from up to three texts in the analyzer's own `input` folder. Only the analyzers
+that pass are changed. This runs the analyzers; `--no-runs` compares the generated C++ only.
+
+It uses the engine of the VS Code extension. For another, give the folder that holds `nlp.exe` and
+`data`: `--engine path/to/nlp-engine`, or set `NLP_ENGINE`.
+
+If the project pins an engine that is too old, such as `NLPPlus==2.2.23` in `requirements.txt`, the
+command says where and writes nothing. Update it to NLPPlus 2.2.109, nlpplus 1.3.106 or later first. For
+a pin that these analyzers don't run on, use `--ignore-pins`.
+
 ## Settings
 
 The server asks the client for the `nlp.format` section through `workspace/configuration`.

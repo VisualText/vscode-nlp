@@ -8,6 +8,9 @@
 
 import { convertToDotVariables } from "../format/dotVariables";
 import { main as convertCli } from "../format/convertCli";
+import { planConversion } from "../format/convertFiles";
+import { oldPinsIn, openEngine } from "../format/engineCheck";
+import { verifyConversion } from "../format/verifyConversion";
 import { analyzeSymbols, declaredSymbols } from "./symbols";
 import { computeProblems } from "./diagnostics";
 import { parseEngineErrors } from "./engineErrors";
@@ -392,9 +395,72 @@ attr=value
 		eq("convert cli: no analyzer", run(path.join(dir, "ana", "input")), 1);
 		eq("convert cli: bad option", run(dir, "--wirte"), 2);
 		eq("convert cli: no folder", run(), 2);
+
+		// A project that pins an engine too old for dot notation.
+		fs.writeFileSync(file, old);
+		fs.mkdirSync(path.join(dir, ".git"));
+		fs.writeFileSync(path.join(dir, "requirements.txt"), "requests\nNLPPlus==2.2.23\n");
+		eq("convert cli: old pin refuses to write", run(path.join(dir, "ana"), "--write"), 1);
+		check("convert cli: old pin named", said.includes("requirements.txt:2: NLPPlus==2.2.23"), said);
+		check("convert cli: old pin writes nothing", fs.readFileSync(file).equals(old));
+		eq("convert cli: old pin only warns on a dry run", run(path.join(dir, "ana")), 0);
+		eq("convert cli: --engine needs --verify", run(dir, "--engine", dir), 2);
+		eq("convert cli: --engine needs a folder", run(dir, "--verify", "--engine"), 2);
+		eq("convert cli: no engine there", run(dir, "--verify", "--engine", dir), 1);
+		eq("convert cli: --ignore-pins writes", run(path.join(dir, "ana"), "--write", "--ignore-pins"), 0);
+
+		// --verify, with a stand-in for the engine: its "generated code" is the pass
+		// file with variables spelled one way. A script can't be an .exe, so not on Windows.
+		if (process.platform !== "win32") {
+			const engineDir = path.join(dir, "engine"), grammar = path.join(engineDir, "data", "rfb", "spec");
+			fs.mkdirSync(grammar, { recursive: true });
+			const engine = (version: string) => fs.writeFileSync(path.join(engineDir, "nlp"), `#!${process.execPath}
+const fs = require("fs"), a = process.argv.slice(2);
+if (a[0] === "--version") { console.log("${version}"); process.exit(0); }
+const ana = a[a.indexOf("-ANA") + 1], text = a[a.length - 1];
+const code = fs.readFileSync(ana + "/spec/sub/a.nlp", "latin1").replace(/G\\("(\\w+)"\\)/g, "G.$1");
+if (a.includes("-COMPILEANA")) { fs.mkdirSync(ana + "/run"); fs.writeFileSync(ana + "/run/pass1.cpp", code); }
+else { fs.mkdirSync(text + "_log"); fs.writeFileSync(text + "_log/out.txt", code + fs.readFileSync(text)); fs.writeFileSync(text + "_log/id.txt", String(process.pid)); }
+`, { mode: 0o755 });
+			engine("5.1.6");
+			const verify = (...args: string[]) => run(path.join(dir, "ana"), "--ignore-pins", "--verify", "--engine", engineDir, ...args);
+			fs.writeFileSync(file, old);
+			eq("verify: old engine refused", verify("--write"), 1);
+			check("verify: old engine named", said.includes("5.1.6"), said);
+			engine("5.2.0");
+			eq("verify: old grammar refused", verify("--write"), 1);
+			check("verify: nothing written yet", fs.readFileSync(file).equals(old));
+			fs.writeFileSync(path.join(grammar, "dotvar.nlp"), "");
+			fs.writeFileSync(path.join(dir, "ana", "input", "t.txt"), "hello");
+			eq("verify: same", verify("--write"), 0);
+			check("verify: reports", said.includes("same: 1 generated files, 1 texts"), said);
+			check("verify: what changes on every run is not a difference", /not compared, the original also writes.*id\.txt/.test(said), said);
+			check("verify: a file analyzer.seq doesn't run", /not checked, analyzer\.seq doesn't run them: sub.a\.nlp/.test(said), said);
+			check("verify: converted", fs.readFileSync(file).equals(bytes('G.a = S("b",1);')));
+			check("verify: leaves the analyzer alone", !fs.existsSync(path.join(dir, "ana", "run")));
+
+			fs.writeFileSync(file, old);
+			const spec = path.join(dir, "ana", "spec"), plan = planConversion(spec);
+			plan.changes[0].after = plan.changes[0].after.replace("G.a", "G.b");
+			const verdict = verifyConversion(openEngine(engineDir), spec, plan, false);
+			check("verify: a wrong conversion is caught", !verdict.same && verdict.summary.includes("pass1.cpp"), verdict.summary);
+		}
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
+
+	// Pinned engines: which can't read dot notation, and which can.
+	const pinned = (name: string, text: string) => oldPinsIn(name, text).length;
+	for (const old of ["NLPPlus==2.2.23", "nlpplus == 2.1.8 ; python_version > '3'", "NLPPlus[x]==2.2.108", "NLPPlus>=2.0,<2.2.100", "NLPPlus~=2.1.0", "NLPPlus==2.1.*", "NLPPlus<=2.2.108"])
+		eq(`pins: ${old} is old`, pinned("requirements.txt", old), 1);
+	for (const fine of ["NLPPlus", "NLPPlus>=2.2.14", "NLPPlus==2.2.109", "NLPPlus~=2.2.23", "NLPPlus==2.2.*", "NLPPlus<3", "# NLPPlus==2.2.23", "other-NLP==1.0"])
+		eq(`pins: ${fine} is not`, pinned("requirements.txt", fine), 0);
+	eq("pins: pyproject", pinned("pyproject.toml", 'nlp = ["NLPPlus==2.2.23"]\nother = ["NLPPlus"]'), 1);
+	eq("pins: poetry", pinned("pyproject.toml", 'NLPPlus = "2.2.23"\nnlpplus = "^2.2"'), 1);
+	eq("pins: lock file", pinned("uv.lock", '[[package]]\nname = "nlpplus"\nversion = "2.2.96"\n'), 1);
+	eq("pins: npm", pinned("package.json", '"nlpplus": "1.3.105",\n"nlpplus": "~1.2.0",\n"nlpplus": "^1.3.0",\n"nlpplus": "1.3.106"'), 2);
+	eq("pins: npm lock", pinned("package-lock.json", '"node_modules/nlpplus": {\n  "version": "1.3.90",'), 1);
+	eq("pins: Dockerfile", pinned("Dockerfile", "RUN pip install NLPPlus==2.2.23 \\\nADD https://github.com/VisualText/nlp-engine/releases/download/v4.2.1/nlpl.exe /"), 2);
 
 	const sets = { letters: new Set(["N", "S", "X", "G", "L"]), userFuncs: new Set<string>(), concepts: new Set<string>(), rules: new Set<string>(), builtins: new Set<string>() };
 	const code = "@CODE\n!L.con+N2.pos; L5.x; 1.5;\n";
