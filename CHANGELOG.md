@@ -3,7 +3,9 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-### Unreleased
+### 4.3.23
+Converting analyzers to dot notation is now one step.
+
 - **Convert to Dot Notation is easier and safer.** Right-click an analyzer, or now also a folder of analyzers, or use **Convert All to Dot Notation** in the menu of the analyzer view. It first checks on a copy that each analyzer still gives the same results, tells you what it found, and then asks. An analyzer that fails the check is left alone, and the originals are saved in a backup folder.
 - **It stops when your project uses an engine that is too old**, such as `NLPPlus==2.2.23`, and says where, so that you can update it first.
 - **`nlpplus-convert-variables <folder>` does the same in the terminal.** It used to only show what it would change, unless you added `--write`. Now it checks and asks. `--yes` converts without asking, and `--write` still works.
