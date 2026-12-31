@@ -143,6 +143,8 @@ export function tokenize(src: string): Token[] {
 				const cj = src[j];
 				if (cj === "\\" && j + 1 < n) { j += 2; continue; }
 				if (isWordBreak(cj)) break;
+				// A comment can start right after a word: "_email### (1)".
+				if (cj === "#" && j > i) break;
 				// stop if a region "@" or block comment starts mid-run
 				if (cj === "@" || (cj === "/" && src[j + 1] === "*")) {
 					if (j > i) break;

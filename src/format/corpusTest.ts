@@ -15,7 +15,7 @@ import * as path from "path";
 import { tokenize, detokenize } from "./tokenizer";
 import { splitRegions } from "./regions";
 import { formatDocument, formatRegionsInRange } from "./formatter";
-import { RegionKind } from "./types";
+import { RegionKind, TokenKind } from "./types";
 import { convertToDotVariables } from "./dotVariables";
 
 interface Failure {
@@ -46,6 +46,22 @@ function firstDiff(a: string, b: string): string {
 	while (i < len && a[i] === b[i]) i++;
 	const ctx = (s: string) => JSON.stringify(s.slice(Math.max(0, i - 20), i + 20));
 	return `at offset ${i} (len ${a.length} vs ${b.length}); got ${ctx(a)} vs src ${ctx(b)}`;
+}
+
+// What formatting must keep: the code without white space, and the text of the
+// comments without the "### (N)" that the formatter writes. It must also keep two
+// words apart that were apart, so each word of the result has to be one that the
+// source has at that place, perhaps cut at an operator.
+function meaning(src: string): string {
+	return tokenize(src)
+		.filter((t) => ![TokenKind.Whitespace, TokenKind.Newline, TokenKind.LineComment, TokenKind.BlockComment].includes(t.kind))
+		.map((t) => t.text).join("\0")
+		.replace(/\0(?=[=<>!&|+\-*/%])|(?<=[=<>!&|+\-*/%])\0/g, "");
+}
+function comments(src: string): string {
+	return tokenize(src)
+		.filter((t) => t.kind === TokenKind.LineComment || t.kind === TokenKind.BlockComment)
+		.map((t) => t.text.replace(/^#+/, "").replace(/\(\d+\)/g, "").replace(/\s+/g, "")).join("");
 }
 
 function main(): void {
@@ -101,6 +117,26 @@ function main(): void {
 			failures.push({ file: "(inline dot notation sample)", check: "format", detail: JSON.stringify(out) });
 	}
 
+	// Spacing, "} else", comments next to a word or after the "@@", line ends.
+	const samples: Array<[string, string, string]> = [
+		["operators", '@CODE\nif(L.a==1&&!L.b||L.c<=-2)\nG.x=L.a+1;\nL.out<<"a=b"<<N1.$text; L.i+=2;\n',
+			'@CODE\nif (L.a == 1 && !L.b || L.c <= -2)\n\tG.x = L.a+1;\nL.out << "a=b" << N1.$text; L.i += 2;\n'],
+		["left alone", '@CODE\nL.a  = 1e-5*-L.b--;\nwhile (L.i++<3) f(L.a,-1);\nL.b = 1;    # x=1\n', '@CODE\nL.a  = 1e-5*-L.b--;\nwhile (L.i++ < 3) f(L.a,-1);\nL.b = 1;    # x=1\n'],
+		["comment column", '@CODE\nL.b=1;    # one\nL.bbb = 1; # two\n', '@CODE\nL.b = 1;  # one\nL.bbb = 1; # two\n'],
+		["else", '@CODE\nif (L.a) {\nf();\n} else if(L.b) {\ng();\n} else\nh();\n', '@CODE\nif (L.a)\n{\n\tf();\n}\nelse if (L.b)\n{\n\tg();\n}\nelse\n\th();\n'],
+		["@PRE range", '@PRE\n<2,3> varz("a");\n', '@PRE\n<2,3> varz("a");\n'],
+		["escaped =", '@RULES\n_a <-\n\t_xWILD [min =1 match=(\\/ \\= \\?)]\n\t@@\n', '@RULES\n_a <-\n\t_xWILD [min =1 match=(\\/ \\= \\?)]\t### (1)\n\t@@\n'],
+		["fail =( and _a<-", '@RULES\n_a<-\n\t_xWILD [fail =(_xEND)]\n\t@@\n', '@RULES\n_a <-\n\t_xWILD [fail=(_xEND)]\t### (1)\n\t@@\n'],
+		["comment after <-", '@RULES\n_a <-\t### (2)\n\tb\n\t@@\n_a <- # why\n\tb @@\n', '@RULES\n_a <-\n\tb\t### (1)\n\t@@\n_a <-\t# why\n\tb\t### (1)\n\t@@\n'],
+		["glued comment", '@RULES\n_a <-\n\t_b### (1)\n\t@@\n', '@RULES\n_a <-\n\t_b\t### (1)\n\t@@\n'],
+		["comment after @@", '@RULES\n_a <- b @@ # why\n', '@RULES\n_a <-\n\tb\t### (1)\n\t@@\t# why\n'],
+		["line ends", '@NODES _ROOT  \n@RULES\n_a <- \\  @@', '@NODES _ROOT\n@RULES\n_a <- \\  @@\n'],
+	];
+	for (const [name, src, want] of samples) {
+		const out = formatDocument(src);
+		if (out !== want) failures.push({ file: `(inline sample: ${name})`, check: "format", detail: JSON.stringify(out) });
+	}
+
 	let changed = 0; // files whose formatting differs from the original
 
 	for (const file of files) {
@@ -151,6 +187,17 @@ function main(): void {
 			failures.push({ file, check: "format-throw", detail: String(err) });
 			fileOk = false;
 		}
+
+		// 3b. Formatting changes the layout only.
+		try {
+			const out = formatDocument(src);
+			for (const [check, of] of [["code-kept", meaning], ["comments-kept", comments]] as const) {
+				if (of(out) !== of(src)) {
+					failures.push({ file, check, detail: firstDiff(of(out), of(src)) });
+					fileOk = false;
+				}
+			}
+		} catch { /* reported above */ }
 
 		// 4. Range formatting over the whole document must equal a full format.
 		// The range path formats per-region and returns replace edits; applying

@@ -25,15 +25,27 @@ function safe(fn: (t: string, o: FormatOptions) => string, text: string, opts: F
 // Format a single region according to its kind. This is the shared unit of
 // work: whole-document and range formatting both go through here, so a region
 // is formatted the same way no matter how the format was triggered.
-function formatRegion(region: Region, opts: FormatOptions): string {
+function formatRegion(region: Region, opts: FormatOptions, last: boolean): string {
+	const text = trimLines(formatByKind(region, opts));
+	// The file ends with a newline.
+	return last && /[^\r\n]$/.test(text) ? text + opts.eol : text;
+}
+
+function formatByKind(region: Region, opts: FormatOptions): string {
 	switch (region.kind) {
 		case RegionKind.Rules:
 			return safe(formatRulesRegion, region.text, opts);
 		case RegionKind.Code:
 			return safe(formatCodeRegion, region.text, opts);
 		default:
-			return region.text; // Preamble / Other: passthrough (lossless)
+			return region.text; // Preamble / Other: only trimmed
 	}
+}
+
+// Without white space at the ends of lines, but with a space that is escaped, as
+// in "\\ ".
+function trimLines(text: string): string {
+	return text.replace(/(?<!\\)[ \t]+(?=\r|\n|$)/g, "");
 }
 
 function resolveOptions(src: string, options?: Partial<FormatOptions>): FormatOptions {
@@ -50,7 +62,7 @@ export function detectEol(src: string): string {
 export function formatDocument(src: string, options?: Partial<FormatOptions>): string {
 	const opts = resolveOptions(src, options);
 	let out = "";
-	for (const region of splitRegions(src)) out += formatRegion(region, opts);
+	for (const region of splitRegions(src)) out += formatRegion(region, opts, region.end === src.length);
 	return out;
 }
 
@@ -80,7 +92,7 @@ export function formatRegionsInRange(
 			? region.start <= rangeStart && rangeStart <= region.end
 			: region.start < rangeEnd && region.end > rangeStart;
 		if (!overlaps) continue;
-		const formatted = formatRegion(region, opts);
+		const formatted = formatRegion(region, opts, region.end === src.length);
 		if (formatted !== region.text) {
 			edits.push({ start: region.start, end: region.end, newText: formatted });
 		}
