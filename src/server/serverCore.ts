@@ -42,6 +42,7 @@ import { findEnclosingCall } from "../language/signature";
 import { foldingRanges } from "../language/folding";
 import { classifyTokens, SymbolSets, SemType } from "../language/semanticTokens";
 import { findUnknownCalls } from "../language/quickfix";
+import { dotVariableAt, typedVariable, variableNames } from "../language/dotVariable";
 import {
 	BUILTIN_SET, BUILTIN_FUNCTIONS, KEYWORDS, KEYWORD_SET, RULE_KEYWORDS,
 	REGION_MARKERS, LETTER_FUNCTIONS,
@@ -132,6 +133,8 @@ export function startServer(connection: Connection, files: WorkspaceFiles): Star
 
 	function wordAt(doc: TextDocument, pos: LspPosition): WordHit | undefined {
 		const lineText = lineTextAt(doc, pos.line);
+		// The con of L.con is no rule, function or concept, whatever is called con.
+		if (dotVariableAt(lineText, pos.character)) return undefined;
 		WORD_PATTERN.lastIndex = 0;
 		let m: RegExpExecArray | null;
 		while ((m = WORD_PATTERN.exec(lineText)) !== null) {
@@ -255,7 +258,7 @@ export function startServer(connection: Connection, files: WorkspaceFiles): Star
 				referencesProvider: true,
 				documentHighlightProvider: true,
 				renameProvider: { prepareProvider: true },
-				completionProvider: { triggerCharacters: ["@"], resolveProvider: false },
+				completionProvider: { triggerCharacters: ["@", "."], resolveProvider: false },
 				signatureHelpProvider: { triggerCharacters: ["(", ","] },
 				foldingRangeProvider: true,
 				documentFormattingProvider: true,
@@ -341,6 +344,17 @@ export function startServer(connection: Connection, files: WorkspaceFiles): Star
 		if (marker && REGION_MARKERS[marker]) {
 			count("hover");
 			return { contents: { kind: MarkupKind.Markdown, value: `**@${marker}** — region\n\n${REGION_MARKERS[marker]}` } };
+		}
+
+		const variable = dotVariableAt(lineTextAt(doc, params.position.line), params.position.character);
+		if (variable) {
+			count("hover");
+			const { line } = params.position;
+			const text = lineTextAt(doc, line).slice(variable.start, variable.end);
+			return {
+				contents: { kind: MarkupKind.Markdown, value: `**${text}** — variable\n\n${LETTER_FUNCTIONS[variable.letter]}` },
+				range: { start: { line, character: variable.start }, end: { line, character: variable.end } },
+			};
 		}
 
 		const hit = wordAt(doc, params.position);
@@ -548,8 +562,33 @@ export function startServer(connection: Connection, files: WorkspaceFiles): Star
 			return REGION_ITEMS;
 		}
 
-		await workspaceIndex.ensureBuilt();
 		const region = regionKindAt(doc.getText(), doc.offsetAt(pos));
+
+		// Typing L.co or N2.: offer the variables already in use.
+		const typing = region === RegionKind.Rules ? undefined : typedVariable(linePrefix);
+		if (typing) {
+			const offset = doc.offsetAt(pos);
+			const names = new Set(variableNames(doc.getText(), typing.letter, offset));
+			// Globals are shared by the passes, as far as they are open.
+			if (typing.letter === "G") {
+				for (const d of documents.all())
+					if (d.uri !== doc.uri) variableNames(d.getText(), "G").forEach((n) => names.add(n));
+			}
+			if (names.size) count("completion");
+			const range = { start: { line: pos.line, character: pos.character - typing.typed.length }, end: pos };
+			return [...names].map((name) => ({
+				label: name,
+				kind: CompletionItemKind.Variable,
+				detail: `${typing.letter} variable`,
+				filterText: name,
+				// A name that is not a word needs quotes: L."from value".
+				textEdit: { range, newText: /^[A-Za-z_$][\w$]*$/.test(name) ? name : `"${name}"` },
+			}));
+		}
+		// Any other dot, as in 1.5, asks for nothing.
+		if (params.context?.triggerCharacter === ".") return [];
+
+		await workspaceIndex.ensureBuilt();
 
 		count("completion");
 		if (region === RegionKind.Rules) {

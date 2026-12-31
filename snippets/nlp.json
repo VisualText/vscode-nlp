@@ -21,9 +21,9 @@
         "description": "Compute the natural (base e) logarithm of a number."
     },
     "N": {
-        "prefix": ["N(\"$text\",1)"],
+        "prefix": ["N1.$text", "N(\"$text\",1)"],
         "body": [
-            "N(\"\\$text\",${1:1})"
+            "N${1:1}.\\$text"
         ],
         "description": "Node variable with $text value."
     },
@@ -42,9 +42,9 @@
         "description": "Round a number to the nearest whole number."
     },
     "S": {
-        "prefix": ["S(\"something\") = "],
+        "prefix": ["S.something = ", "S(\"something\") = "],
         "body": [
-            "S(\"${1:1}\") = "
+            "S.${1:name} = "
         ],
         "description": "Suggested variable."
     },
@@ -63,16 +63,16 @@
         "description": "Discard the fractional part of a number, rounding toward zero."
     },
     "X": {
-        "prefix": ["X(\"something\",1) = "],
+        "prefix": ["X1.something = ", "X(\"something\",1) = "],
         "body": [
-            "X(\"${1:con}\",${2:1}) = "
+            "X${2:1}.${1:con} = "
         ],
         "description": "Context variable."
     },
     "L": {
-        "prefix": ["L(\"something\") = "],
+        "prefix": ["L.something = ", "L(\"something\") = "],
         "body": [
-            "L(\"${1:1}\") = "
+            "L.${1:name} = "
         ],
         "description": "Local variable."
     },
@@ -929,7 +929,7 @@
         "body": [
             "findhierconcept(${1:name},${2:hier})"
         ],
-        "description": "Find a concept in the subhierarchy of a given concept. e.g.: G(\"returnedConcept\") = findhierconcept(\"child\",G(\"ancestor\")); finds the concept named \"child\" anywhere under the concept pointed to by G(\"ancestor\")."
+        "description": "Find a concept in the subhierarchy of a given concept. e.g.: G.returnedConcept = findhierconcept(\"child\",G.ancestor); finds the concept named \"child\" anywhere under the concept pointed to by G.ancestor."
     },
     "dictfindword": {
         "prefix": ["dictfindword"],
@@ -1111,7 +1111,7 @@
         "body": [
             "sortconsbyattr(${1:arr_c},${2:attr_s},${3:numeric_b},${4:descending_b})"
         ],
-        "description": "Given an array (multi-valued variable) of KB concepts, sort the concepts by the given attribute. numeric_b = 1 if num, 0 if string type attribute. descending_b = 1 if descending order, 0 if ascending. E.g., G(\"sorted\") = sortconsbyattr(G(\"cons\"),\"count\",1,0); will sort an array of KB concepts by their \"count\" attribute in ascending order, assigning a new sorted array to G(\"sorted\"). The given array in G(\"cons\") is left unaltered. New in 1.6"
+        "description": "Given an array (multi-valued variable) of KB concepts, sort the concepts by the given attribute. numeric_b = 1 if num, 0 if string type attribute. descending_b = 1 if descending order, 0 if ascending. E.g., G.sorted = sortconsbyattr(G.cons,\"count\",1,0); will sort an array of KB concepts by their \"count\" attribute in ascending order, assigning a new sorted array to G.sorted. The given array in G.cons is left unaltered. New in 1.6"
     },
     "rmconcept": {
         "prefix": ["rmconcept"],
@@ -1455,22 +1455,22 @@
     "KB Global": {
         "prefix": ["KB Global"],
         "body": [
-            "G(\"${1:con}\") = makeconcept(findroot(),\"$1\");",
-            "rmchildren(G(\"$1\"));"
+            "G.${1:con} = makeconcept(findroot(),\"$1\");",
+            "rmchildren(G.$1);"
         ],
         "description": "KB Global"
     },
     "Output concept": {
         "prefix": ["output.txt"],
         "body": [
-            "\"${1:output}.txt\" << \"${2:con}: \" << conceptpath(L(\"$2\")) << \"\\n\";"
+            "\"${1:output}.txt\" << \"${2:con}: \" << conceptpath(L.$2) << \"\\n\";"
         ],
         "description": "Output concept."
     },
     "For Loop Concept": {
         "prefix": ["for CON"],
         "body": [
-            "for (L(\"${1:con}\") = down(L(\"${2:parent}\")); L(\"$1\"); L(\"$1\") = next(L(\"$1\"))) {",
+            "for (L.${1:con} = down(L.${2:parent}); L.$1; L.$1 = next(L.$1)) {",
             "\t$0",
             "}"
         ],
@@ -1479,7 +1479,7 @@
     "For Loop Node": {
         "prefix": ["for NODE"],
         "body": [
-            "for (L(\"${1:node}\") = pndown(L(\"${2:parent}\")); L(\"$1\"); L(\"$1\") = pnnext(L(\"$1\"))) {",
+            "for (L.${1:node} = pndown(L.${2:parent}); L.$1; L.$1 = pnnext(L.$1)) {",
             "\t$0",
             "}"
         ],
@@ -1488,7 +1488,7 @@
     "For Loop Attr": {
         "prefix": ["for Attr"],
         "body": [
-            "for (L(\"${1:attr}\") = findattrs(L(\"${2:con}\")); L(\"$1\"); L(\"$1\") = nextattr(L(\"$1\"))) {",
+            "for (L.${1:attr} = findattrs(L.${2:con}); L.$1; L.$1 = nextattr(L.$1)) {",
             "\t$0",
             "}"
         ],
@@ -1497,7 +1497,7 @@
     "For Loop Val": {
         "prefix": ["for Val"],
         "body": [
-            "for (L(\"${1:val}\") = findvals(L(\"${2:con}\"),\"${3:attr}\"); L(\"$1\"); L(\"$1\") = nextval(L(\"$1\"))) {",
+            "for (L.${1:val} = findvals(L.${2:con},\"${3:attr}\"); L.$1; L.$1 = nextval(L.$1)) {",
             "\t$0",
             "}"
         ],
@@ -1506,9 +1506,9 @@
     "While Loop Concept": {
         "prefix": ["while CON"],
         "body": [
-            "while (L(\"${1:con}\")) {",
+            "while (L.${1:con}) {",
             "\t$0",
-            "\tL(\"$1\") = next(L(\"$1\"));", 
+            "\tL.$1 = next(L.$1);", 
             "}"
         ],
         "description": "While loop."
@@ -1516,9 +1516,9 @@
     "While Loop Node": {
         "prefix": ["while NODE"],
         "body": [
-            "while (L(\"${1:node}\")) {",
+            "while (L.${1:node}) {",
             "\t$0",
-            "\tL(\"$1\") = pnnext(L(\"$1\"));", 
+            "\tL.$1 = pnnext(L.$1);", 
             "}"
         ],
         "description": "While loop."
@@ -1526,9 +1526,9 @@
     "While Loop Attr": {
         "prefix": ["while Attr"],
         "body": [
-            "while (L(\"${1:node}\")) {",
+            "while (L.${1:node}) {",
             "\t$0",
-            "\tL(\"$1\") = nextattr(L(\"$1\"));", 
+            "\tL.$1 = nextattr(L.$1);", 
             "}"
         ],
         "description": "While loop."
@@ -1536,9 +1536,9 @@
     "While Loop Val": {
         "prefix": ["while Val"],
         "body": [
-            "while (L(\"${1:node}\")) {",
+            "while (L.${1:node}) {",
             "\t$0",
-            "\tL(\"$1\") = nextval(L(\"$1\"));", 
+            "\tL.$1 = nextval(L.$1);", 
             "}"
         ],
         "description": "While loop."

@@ -5,6 +5,10 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ### Unreleased
 
+- **Dot notation has the colors of the older notation.** The name in `L.con` colors like the one in `L("con")`, and the `2` of `N2.pos` as a number. A variable such as `N2` alone gets the same letter color as `N(2)`.
+- **Suggestions after `L.`, `N2.` and the like:** the variables already used in the file, in either notation. For `G.`, also those in the other open files.
+- **Hover explains a variable** such as `N2.pos`, and Go to Definition and Rename no longer take the `con` of `L.con` for a rule or concept of that name.
+- **Snippets and new passes are written in dot notation.** It needs NLP++ engine 5.2.0 or later.
 - **Reformat Rule keeps your backslashes.** The three Reformat Rule commands turned `\$` into `$`, `\}` into `}` and `\\` into `\`, and the analyzer then no longer built.
 - **So do the other commands that change your text:** lower case, remove accents, sorting a selection, running a Python script, Generate Rule, and copying the context from the pass above. They also dropped names like `$NAME`.
 
