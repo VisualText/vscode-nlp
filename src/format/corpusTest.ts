@@ -120,8 +120,11 @@ function main(): void {
 	// Spacing, "} else", comments next to a word or after the "@@", line ends.
 	const samples: Array<[string, string, string]> = [
 		["operators", '@CODE\nif(L.a==1&&!L.b||L.c<=-2)\nG.x=L.a+1;\nL.out<<"a=b"<<N1.$text; L.i+=2;\n',
-			'@CODE\nif (L.a == 1 && !L.b || L.c <= -2)\n\tG.x = L.a+1;\nL.out << "a=b" << N1.$text; L.i += 2;\n'],
-		["left alone", '@CODE\nL.a  = 1e-5*-L.b--;\nwhile (L.i++<3) f(L.a,-1);\nL.b = 1;    # x=1\n', '@CODE\nL.a  = 1e-5*-L.b--;\nwhile (L.i++ < 3) f(L.a,-1);\nL.b = 1;    # x=1\n'],
+			'@CODE\nif (L.a == 1 && !L.b || L.c <= -2)\n\tG.x = L.a + 1;\nL.out << "a=b" << N1.$text; L.i += 2;\n'],
+		["arithmetic", '@CODE\nX2.n = N2.$text+" "+N3.$text;\nX.b =  (L.a+1)*2-L.c/-3%4;\nX.c   =\tL.a -1;\nL.out << "a"+\n+"b";\n',
+			'@CODE\nX2.n = N2.$text + " " + N3.$text;\nX.b = (L.a + 1) * 2 - L.c / -3 % 4;\nX.c = L.a - 1;\nL.out << "a" +\n+ "b";\n'],
+		["signs", '@CODE\nL.a  = 1e-5*-L.b--;\nwhile (L.i++<3) f(L.a,-1);\nif (!L.a&&!f(-1)) return -1;\nL.b = 1;    # x=1\n',
+			'@CODE\nL.a = 1e-5 * -L.b--;\nwhile (L.i++ < 3) f(L.a,-1);\nif (!L.a && !f(-1)) return -1;\nL.b = 1;    # x=1\n'],
 		["comment column", '@CODE\nL.b=1;    # one\nL.bbb = 1; # two\n', '@CODE\nL.b = 1;  # one\nL.bbb = 1; # two\n'],
 		["else", '@CODE\nif (L.a) {\nf();\n} else if(L.b) {\ng();\n} else\nh();\n', '@CODE\nif (L.a)\n{\n\tf();\n}\nelse if (L.b)\n{\n\tg();\n}\nelse\n\th();\n'],
 		["@PRE range", '@PRE\n<2,3> varz("a");\n', '@PRE\n<2,3> varz("a");\n'],
