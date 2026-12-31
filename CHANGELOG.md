@@ -3,6 +3,11 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### 4.3.26
+Security updates of the packages the extension is built with.
+
+- **`minimatch`, which the extension ships with, is updated to 11.0.31.** The version before it could be slow or use much memory on unusual file patterns. `parse5` and `ws`, used only to build the extension and its usage service, are updated too.
+
 ### 4.3.25
 Spaces round every operator, and fixes for sorting and Generate Exact Rule.
 
