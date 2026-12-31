@@ -3818,6 +3818,11 @@
         "vscode-uri": "^3.2.0",
         "yauzl": "^3.4.0"
     },
+    "overrides": {
+        "@vscode/vsce": {
+            "minimatch": "^11.0.31"
+        }
+    },
     "scripts": {
         "webpack": "webpack --mode development",
         "webpack-dev": "webpack --mode development --watch",
