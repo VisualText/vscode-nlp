@@ -6,6 +6,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ### Unreleased
 
 - **Reformat Rule keeps your backslashes.** The three Reformat Rule commands turned `\$` into `$`, `\}` into `}` and `\\` into `\`, and the analyzer then no longer built.
+- **So do the other commands that change your text:** lower case, remove accents, sorting a selection, running a Python script, Generate Rule, and copying the context from the pass above. They also dropped names like `$NAME`.
 
 ### 4.3.23
 Converting analyzers to dot notation is now one step.
