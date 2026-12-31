@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { TreeFile, generateType } from './treeFile';
 import { NLPFile, reformatType } from './nlp';
 import { TextFile } from './textFile';
+import { replaceText } from './replaceText';
 import { countLines, formatCounts } from './output/counts';
 
 export let nlpCommands: NLPCommands;
@@ -70,8 +71,8 @@ export class NLPCommands {
                 textFile.rollupLines(selFlag);
                 textFile.linesToText(editor, selFlag);
 
-                // For a selection, linesToText already inserted the sorted lines via a
-                // snippet. Replacing the whole document here would overwrite that with the
+                // For a selection, linesToText already replaces them with the
+                // sorted lines. Replacing the whole document here would overwrite that with the
                 // original (unsorted) text, so only do the whole-document replace when
                 // sorting the entire file (#791).
                 if (!selFlag) {
@@ -106,8 +107,7 @@ export class NLPCommands {
             if (editor) {
                 const range = new vscode.Range(editor.selection.start, editor.selection.end);
                 const str = editor.document.getText(range);
-                const snippet = new vscode.SnippetString(str.toLowerCase());
-                editor.insertSnippet(snippet, range);
+                replaceText(editor, range, str.toLowerCase());
             }
         }
     }
@@ -119,8 +119,7 @@ export class NLPCommands {
                 const text = editor.document.getText();
                 const textNoAccents = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
                 const range = new vscode.Range(editor.document.lineAt(0).range.start, editor.document.lineAt(editor.document.lineCount - 1).range.end);
-                const snippet = new vscode.SnippetString(textNoAccents);
-                editor.insertSnippet(snippet, range);
+                replaceText(editor, range, textNoAccents);
             }
         }
     }

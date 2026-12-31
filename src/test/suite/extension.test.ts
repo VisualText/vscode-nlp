@@ -542,6 +542,114 @@ export async function sortCountTests(): Promise<void> {
 	await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 }
 
+// ---- reformat rule -----------------------------------------------------------
+// The commands used to insert the rule as a snippet, which turned \$ into $,
+// \} into } and \\ into \, so the analyzer no longer built.
+
+export async function reformatRuleTests(): Promise<void> {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-reformat-"));
+	const before = "@NODES _ROOT\n\n@RULES\n";
+	const rule = String.raw`_item <- _xWILD [min=1 max=0 match=(\$ \{ \| \} \\ \~)] \$ _xALPHA @@`;
+	const after = "\n\n_other <- \\$ @@\n";
+	// What the formatter may change: spacing, and the ### (1) numbering.
+	const bare = (text: string) => text.replace(/###.*/g, "").replace(/\s+/g, "");
+	try {
+		for (const command of ["nlp.reformatRule", "nlp.reformatOneLine", "nlp.reformatParens"]) {
+			const file = path.join(dir, `${command}.nlp`);
+			// Indented, so that inserting must not indent the lines again.
+			fs.writeFileSync(file, `${before}\t${rule}${after}`);
+			const doc = await vscode.workspace.openTextDocument(file);
+			const editor = await vscode.window.showTextDocument(doc);
+			const line = before.split("\n").length - 1;
+			editor.selection = new vscode.Selection(line, 3, line, 3);
+			const version = doc.version;
+			await vscode.commands.executeCommand(command);
+			// The command does not wait for its edit.
+			for (let i = 0; i < 50 && doc.version === version; i++) await new Promise((r) => setTimeout(r, 100));
+			const text = doc.getText().replace(/\r\n/g, "\n");
+			check(`${command}: reformats the rule`, doc.version !== version);
+			check(`${command}: leaves the rest alone`, text.startsWith(before) && text.endsWith(after), text);
+			const got = text.slice(before.length, text.length - after.length);
+			eq(`${command}: keeps the backslashes`, bare(got), bare(rule));
+			if (command === "nlp.reformatRule") {
+				check(`${command}: does not indent the lines twice`, /^_item <-\n\t_xWILD/.test(got) && /\n\t@@$/.test(got), got);
+			}
+			await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+		}
+	} finally {
+		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+		// The language server can still hold the folder on Windows.
+		try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder */ }
+	}
+}
+
+// ---- text inserted as is -----------------------------------------------------
+// The other commands that replace text in the editor. Each used to insert a
+// snippet too, and so lost the backslash of \$, \} and \\.
+
+export async function literalTextTests(): Promise<void> {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-literal-"));
+	const spec = path.join(makeAnalyzer(root, "literal", "one.nlp").fsPath, "spec");
+	const input = path.join(root, "literal", "input", "text.txt");
+	fs.writeFileSync(input, "text\n");
+	fs.appendFileSync(path.join(spec, "analyzer.seq"), "nlp\tone\t# one\nnlp\ttwo\t# two\n");
+	const context = String.raw`@PATH _ROOT _a\$ _b\} _c\\`;
+	fs.writeFileSync(path.join(spec, "one.nlp"), `${context}\n`);
+	const two = path.join(spec, "two.nlp");
+
+	// Runs a command on this text, with this selection, and returns the new text.
+	const run = async (command: string, file: string, text: string, selection: vscode.Selection) => {
+		fs.writeFileSync(file, text);
+		const doc = await vscode.workspace.openTextDocument(file);
+		const editor = await vscode.window.showTextDocument(doc);
+		await until(() => doc.getText() === text);
+		editor.selection = selection;
+		await vscode.commands.executeCommand(command);
+		await until(() => doc.getText() !== text);
+		const got = doc.getText();
+		await vscode.window.showTextDocument(doc);
+		await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+		return got;
+	};
+	const all = new vscode.Selection(0, 0, 0, 100);
+	const top = new vscode.Selection(0, 0, 0, 0);
+	const window = vscode.window as unknown as Record<string, unknown>;
+	const showQuickPick = window.showQuickPick;
+	try {
+		await vscode.commands.executeCommand("analyzerView.openAnalyzer", { uri: vscode.Uri.file(path.dirname(spec)), type: 0 });
+		await vscode.commands.executeCommand("textView.openFile", { uri: vscode.Uri.file(input), type: vscode.FileType.File });
+		await until(() => isOpen(vscode.Uri.file(input)));
+
+		eq("lower case: keeps the backslashes",
+			await run("nlp.lowerCase", path.join(root, "lower.txt"), String.raw`A\$ B\} C\\ $NAME`, all), String.raw`a\$ b\} c\\ $name`);
+		eq("remove accents: keeps the backslashes",
+			await run("nlp.removeAccents", path.join(root, "accents.txt"), "\u00e9" + String.raw`\$ \} \\ $NAME`, top), String.raw`e\$ \} \\ $NAME`);
+		// Selected from the bottom up.
+		eq("sort a selection: keeps the backslashes",
+			await run("nlp.sortText", path.join(root, "sort.txt"), String.raw`c\\` + "\n" + String.raw`b\}` + "\n" + String.raw`a\$`, new vscode.Selection(2, 3, 0, 0)),
+			String.raw`a\$` + "\n" + String.raw`b\}` + "\n" + String.raw`c\\`);
+		const rule = await run("nlp.generateExactRule", two, "a $ } \\", all);
+		check("generate rule: keeps the backslashes", ["\\$", "\\}", "\\\\"].every((node) => rule.includes(`\t${node}\t###`)), rule);
+		eq("replace the context: keeps the backslashes",
+			await run("nlp.copyContext", two, "@NODES _ROOT\n\n@RULES\n", top), `${context}\n\n@RULES\n`);
+
+		// The Python library comes with the engine files, which CI does not have.
+		const script = path.join(root, "copy.py");
+		fs.writeFileSync(script, "import sys\nsys.stdout.write(open(sys.argv[1]).read() + '!')\n");
+		let asked = false;
+		window.showQuickPick = async () => { asked = true; return { label: "copy.py", detail: script }; };
+		const text = String.raw`\$ \} \\ $NAME`;
+		const got = await run("nlp.runPython", path.join(root, "python.txt"), text, top);
+		if (asked) eq("python output: keeps the backslashes", got, `${text}!`);
+		else console.log("  python output: not tried, no Python library here");
+	} finally {
+		window.showQuickPick = showQuickPick;
+		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+		// The language server can still hold the folder on Windows.
+		try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder */ }
+	}
+}
+
 // ---- convert to dot notation -------------------------------------------------
 
 export async function convertTests(): Promise<void> {
