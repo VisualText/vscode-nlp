@@ -3,8 +3,10 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-### Unreleased
+### 4.3.25
+Spaces round every operator, and fixes for sorting and Generate Exact Rule.
 
+- **The formatter puts one space on both sides of every operator,** also of `+`, `-`, `*`, `/` and `%`: `N2.$text + " " + N3.$text`. More than one space in a row becomes one, except before a comment.
 - **Sorting a selection replaces the lines however you select them.** When they were selected from the top down, the sorted lines were added after the original ones.
 - **Generate Rule and Generate Exact Rule give each symbol an element of its own.** `$}` became one element without backslashes. A letter by itself no longer gets a backslash (`\n` is a new line), and words with accents or in other alphabets stay whole.
 

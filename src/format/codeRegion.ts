@@ -3,7 +3,7 @@
 // NLP++ code regions are C-like: brace-nested blocks, `;`-terminated statements,
 // and if/else/while control flow (often with a single unbraced body on the next
 // line). This reindenter fixes indentation structurally and enforces Allman
-// braces. Spaces within a line are only added, never removed (codeSpacing.ts).
+// braces. The spaces within a line are those of codeSpacing.ts.
 // Concretely it:
 //   - indents one tab (or tabSize spaces) per brace-nesting level,
 //   - dedents lines that begin with `}`,
