@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { visualText } from './visualText';
 import { TextFile, nlpFileType } from './textFile';
+import { replaceText } from './replaceText';
 import { NLPFile } from './nlp';
 import { nlpStatusBar, FiredMode } from './status';
 import { SequenceFile } from './sequence';
@@ -362,8 +363,7 @@ export class TreeFile extends TextFile {
 				const str = editor.document.getText(range);
 				let ruleStr = this.generateRuleFromStr(str, genType);
 				ruleStr = this.ruleStrOutput(ruleStr);
-				const snippet = new vscode.SnippetString(ruleStr);
-				editor.insertSnippet(snippet, range);
+				replaceText(editor, range, ruleStr);
 
 			} else {
 				let passFilePath = visualText.analyzer.getPassPath();

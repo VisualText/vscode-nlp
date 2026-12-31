@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { exec } from 'child_process';
 import { visualText } from './visualText';
 import { dirfuncs } from './dirfuncs';
+import { replaceText } from './replaceText';
 
 export enum separatorType { SEP_UNKNOWN, SEP_R, SEP_RN, SEP_N }
 export enum nlpFileType { UNKNOWN, SEQ, TXT, NLP, TXXT, TREE, LOG, KB, KBB, DICT, NLM }
@@ -97,8 +98,7 @@ export class TextFile {
             }
 
             const range = new vscode.Range(editor.document.lineAt(0).range.start, editor.document.lineAt(editor.document.lineCount - 1).range.end);
-            const snippet = new vscode.SnippetString(stdout);
-            editor.insertSnippet(snippet, range);
+            replaceText(editor, range, stdout);
         });
     }
 
@@ -132,13 +132,12 @@ export class TextFile {
                 const posStart = editor.selection.active;
                 const posEnd = editor.selection.end;
                 const rang = new vscode.Selection(posStart, posEnd);
-                const snippet = new vscode.SnippetString(text);
-                editor.insertSnippet(snippet, rang);
-
-                // select new lines
                 const endLine = new vscode.Position(this.selStartLine + this.selLines.length - 1, this.selLines[this.selLines.length - 1].length);
                 const newRang = new vscode.Selection(posStart, endLine);
-                editor.selection = newRang;
+                replaceText(editor, rang, text).then(done => {
+                    // select new lines
+                    if (done) editor.selection = newRang;
+                });
             }
         }
         else {

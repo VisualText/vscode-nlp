@@ -5,6 +5,7 @@ import * as os from 'os';
 import { execFile, ChildProcess } from 'child_process';
 import { dirfuncs } from './dirfuncs';
 import { TextFile, nlpFileType } from './textFile';
+import { replaceText } from './replaceText';
 import { visualText } from './visualText';
 import { logView, logLineType } from './logView';
 import { SequenceFile } from './sequence';
@@ -677,8 +678,7 @@ export class NLPFile extends TextFile {
 	replaceContextLine(newContextStr: string, editor: vscode.TextEditor) {
 		const contextSel = this.findLineSelection(newContextStr);
 		if (!contextSel.isEmpty) {
-			const snippet = new vscode.SnippetString(newContextStr);
-			editor.insertSnippet(snippet, contextSel);
+			replaceText(editor, contextSel, newContextStr);
 		}
 	}
 
@@ -810,8 +810,7 @@ export class NLPFile extends TextFile {
 			if (rulevars[0].length) {
 				const formattedRule = this.formatRule(rulevars[0], type);
 				const rang = new vscode.Selection(rulevars[1].start, rulevars[1].end);
-				const snippet = new vscode.SnippetString(formattedRule);
-				editor.insertSnippet(snippet, rang);
+				replaceText(editor, rang, formattedRule);
 			}
 		}
 	}
