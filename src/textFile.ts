@@ -129,9 +129,9 @@ export class TextFile {
                         text += this.sep;
                     text += line;
                 }
-                const posStart = editor.selection.active;
-                const posEnd = editor.selection.end;
-                const rang = new vscode.Selection(posStart, posEnd);
+                // The selected lines as a whole, whichever way they were selected.
+                const posStart = new vscode.Position(this.selStartLine, 0);
+                const rang = new vscode.Range(posStart, editor.document.lineAt(this.selEndLine).range.end);
                 const endLine = new vscode.Position(this.selStartLine + this.selLines.length - 1, this.selLines[this.selLines.length - 1].length);
                 const newRang = new vscode.Selection(posStart, endLine);
                 replaceText(editor, rang, text).then(done => {
@@ -207,14 +207,16 @@ export class TextFile {
         return new vscode.Position(lineNum, character);
     }
 
-    getSelectedLines(editor: vscode.TextEditor): string[] {
+    // skipEmptyEnd: without the last line when the selection ends at its start, as
+    // it does after selecting lines with Shift+Down.
+    getSelectedLines(editor: vscode.TextEditor, skipEmptyEnd: boolean = false): string[] {
         this.selLines = [];
         const start = editor.selection.start;
         this.selStartLine = start.line;
         const end = editor.selection.end;
-        this.selEndLine = end.line;
+        this.selEndLine = skipEmptyEnd && end.character == 0 && end.line > start.line ? end.line - 1 : end.line;
         let i = 0;
-        for (i = start.line; i <= end.line; i++) {
+        for (i = start.line; i <= this.selEndLine; i++) {
             this.selLines.push(this.lines[i]);
         }
         return this.selLines;

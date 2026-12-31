@@ -628,6 +628,21 @@ export async function literalTextTests(): Promise<void> {
 		eq("sort a selection: keeps the backslashes",
 			await run("nlp.sortText", path.join(root, "sort.txt"), String.raw`c\\` + "\n" + String.raw`b\}` + "\n" + String.raw`a\$`, new vscode.Selection(2, 3, 0, 0)),
 			String.raw`a\$` + "\n" + String.raw`b\}` + "\n" + String.raw`c\\`);
+		// Whole lines, from the top down, in part, and up to the start of the next line.
+		const unsorted = "x\nccc\nbbb\n\naaa\nbbb\ny";
+		for (const [how, selection] of [
+			["from the top down", new vscode.Selection(1, 0, 5, 3)], ["from the bottom up", new vscode.Selection(5, 3, 1, 0)],
+			["parts of lines", new vscode.Selection(1, 1, 5, 2)], ["to the start of the next line", new vscode.Selection(1, 0, 6, 0)],
+		] as const)
+			eq(`sort a selection: ${how}`, await run("nlp.sortText", path.join(root, `sort ${how}.txt`), unsorted, selection), "x\naaa\nbbb\nccc\ny");
+
+		// The elements of the rule that is generated for a text.
+		const elements = async (command: string, text: string) => [...(await run(command, two, text, new vscode.Selection(0, 0, 9, 0)))
+			.matchAll(/^\t(\S+)\t###/gm)].map((m) => m[1]).join(" ");
+		eq("generate exact rule: symbols in a row", await elements("nlp.generateExactRule", "ab$}\\ (12)."), String.raw`ab \$ \} \\ \( 12 \) \.`);
+		eq("generate exact rule: letters", await elements("nlp.generateExactRule", "n caf\u00e9 \u0441\u043b\u043e\u0432\u043e"), "n caf\u00e9 \u0441\u043b\u043e\u0432\u043e");
+		eq("generate exact rule: new line", await elements("nlp.generateExactRule", "a\r\nb"), String.raw`a \n b`);
+		eq("generate rule: symbols in a row", await elements("nlp.generateRule", "a $}12"), String.raw`_xALPHA \$ \} _xNUM`);
 		const rule = await run("nlp.generateExactRule", two, "a $ } \\", all);
 		check("generate rule: keeps the backslashes", ["\\$", "\\}", "\\\\"].every((node) => rule.includes(`\t${node}\t###`)), rule);
 		eq("replace the context: keeps the backslashes",
