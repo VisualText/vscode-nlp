@@ -3,7 +3,8 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-### Unreleased
+### 4.3.24
+Dot notation throughout the editor, and a formatter that also fixes the spacing of code.
 
 - **Dot notation has the colors of the older notation.** The name in `L.con` colors like the one in `L("con")`, and the `2` of `N2.pos` as a number. A variable such as `N2` alone gets the same letter color as `N(2)`.
 - **Suggestions after `L.`, `N2.` and the like:** the variables already used in the file, in either notation. For `G.`, also those in the other open files.
