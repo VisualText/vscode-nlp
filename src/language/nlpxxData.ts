@@ -41,11 +41,11 @@ export const RULE_KEYWORDS = [
 
 // Node-accessor letter functions (grammar: entity.name.function.letter.nlp).
 export const LETTER_FUNCTIONS: Record<string, string> = {
-	N: 'N("attr") — numeric attribute value of the matched node.',
-	S: 'S("attr") — string attribute value of the matched node.',
-	X: 'X("attr") — value from the single (X) node.',
-	G: 'G("var") — global variable value.',
-	L: 'L("var") — local variable value.',
+	N: '`N2.pos`, or `N("pos",2)` — a variable of the node that rule element 2 matched. `N2` alone is the node itself.',
+	S: '`S.pos`, or `S("pos")` — a variable of the node that the rule makes (the suggested node).',
+	X: '`X.pos`, or `X("pos")` — a variable of the context node, the one that `@NODES` or `@PATH` selects.',
+	G: '`G.con`, or `G("con")` — a global variable, for all the passes.',
+	L: '`L.con`, or `L("con")` — a local variable.',
 };
 
 // Built-in functions (grammar: entity.name.function.nlp). Transcribed verbatim.

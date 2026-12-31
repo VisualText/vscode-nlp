@@ -140,6 +140,26 @@ async function crossFile(label: string, s: Session, funcsUri: string, useUri: st
 	check(`${label}: hover names a built-in`, !!hover && hover.contents.value.includes("built-in"),
 		JSON.stringify(hover));
 
+	// Dot notation. The names are also a rule (_thing), a function and a built-in.
+	const dotUri = useUri.replace("use.nlp", "dot.nlp");
+	const DOT = "@CODE\nL._thing = helper(N2.strval);\nL.other = 1.5;\nG.old = 1;\nL.\n@@CODE\n";
+	s.notify("textDocument/didOpen", { textDocument: { uri: dotUri, languageId: "nlp", version: 1, text: DOT } });
+	const dot = { uri: dotUri };
+	eq(`${label}: a variable is not the rule of that name`,
+		await s.request<Loc[]>("textDocument/definition", { textDocument: dot, position: at(DOT, "_thing") }), []);
+	const renamed = await s.request("textDocument/prepareRename", { textDocument: dot, position: at(DOT, "_thing") }).then(() => true, () => false);
+	eq(`${label}: a variable is not renamed as that rule`, renamed, false);
+	const varHover = await s.request<{ contents: { value: string } } | null>("textDocument/hover",
+		{ textDocument: dot, position: at(DOT, "strval") });
+	check(`${label}: hover on a variable`, !!varHover && varHover.contents.value.startsWith("**N2.strval** — variable"), JSON.stringify(varHover));
+	const complete = async (line: number, character: number, triggerCharacter?: string) =>
+		(await s.request<Array<{ label: string }>>("textDocument/completion",
+			{ textDocument: dot, position: { line, character }, context: { triggerKind: triggerCharacter ? 2 : 1, triggerCharacter } })).map((i) => i.label);
+	eq(`${label}: completion after L.`, await complete(4, 2, "."), ["_thing", "other"]);
+	eq(`${label}: no completion after 1.`, await complete(2, 12, "."), []);
+	check(`${label}: other completion still works`, (await complete(4, 0)).includes("strval"));
+	s.notify("textDocument/didClose", { textDocument: dot });
+
 	const syms = await s.request<Sym[]>("workspace/symbol", { query: "help" });
 	check(`${label}: workspace symbols find the declaration`, syms.some((x) => x.name === "helper"),
 		JSON.stringify(syms));

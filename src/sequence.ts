@@ -697,7 +697,7 @@ export class SequenceFile extends TextFile {
 				// pass setup or exitpass() (nlp-engine#391).
 				if (vscode.workspace.getConfiguration('nlp').get<boolean>('newPass.codeRegion', false)) {
 					newpass = newpass.concat('@CODE\n');
-					newpass = newpass.concat('L("hello") = 0;\n');
+					newpass = newpass.concat('L.hello = 0;\n');
 					newpass = newpass.concat('@@CODE\n\n');
 				}
 				newpass = newpass.concat('@NODES _ROOT\n\n');
@@ -710,14 +710,14 @@ export class SequenceFile extends TextFile {
 
 			case newPassType.CODE:
 				newpass = newpass.concat('@CODE\n\n');
-				newpass = newpass.concat('G("kb") = getconcept(findroot(),"kb");\n');
-				newpass = newpass.concat('SaveKB("mykb.kbb",G("kb"),2);\n');
+				newpass = newpass.concat('G.kb = getconcept(findroot(),"kb");\n');
+				newpass = newpass.concat('SaveKB("mykb.kbb",G.kb,2);\n');
 				newpass = newpass.concat('\n@@CODE');
 				break;
 
 			case newPassType.DECL:
 				newpass = newpass.concat('@DECL\n\n');
-				newpass = newpass.concat('MyFunction(L("let")) {\n');
+				newpass = newpass.concat('MyFunction(L.let) {\n');
 				newpass = newpass.concat('\n');
 				newpass = newpass.concat('}\n');
 				newpass = newpass.concat('\n@@DECL');

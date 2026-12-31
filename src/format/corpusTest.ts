@@ -16,6 +16,7 @@ import { tokenize, detokenize } from "./tokenizer";
 import { splitRegions } from "./regions";
 import { formatDocument, formatRegionsInRange } from "./formatter";
 import { RegionKind } from "./types";
+import { convertToDotVariables } from "./dotVariables";
 
 interface Failure {
 	file: string;
@@ -88,6 +89,16 @@ function main(): void {
 		const out = formatDocument('@CODE\nfor (L("i") = 0; L("i") < 3; L("i")++)\nG("a") = 1;\nG("b") = 2;\n@@CODE\n');
 		if (!/\n[ \t]+G\("a"\) = 1;\nG\("b"\) = 2;\n/.test(out))
 			failures.push({ file: "(inline for sample)", check: "format", detail: JSON.stringify(out) });
+	}
+
+	// Dot notation (engine 5.2.0) is laid out like the older notation, also when a
+	// variable has the name of a keyword.
+	{
+		const old = '@CODE\nif (N("x",2)) {\nL("if") = 1;\n}\nfor (L("i") = 0; L("i") < 3; L("i")++)\nG("a b") = N(2);\nL("else") = 2;\n@@CODE\n';
+		const dot = convertToDotVariables(old).text;
+		const out = formatDocument(dot);
+		if (dot === old || out !== convertToDotVariables(formatDocument(old)).text || formatDocument(out) !== out)
+			failures.push({ file: "(inline dot notation sample)", check: "format", detail: JSON.stringify(out) });
 	}
 
 	let changed = 0; // files whose formatting differs from the original

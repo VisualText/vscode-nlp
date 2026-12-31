@@ -24,6 +24,7 @@ import * as path from "path";
 import * as os from "os";
 import { RuleLocator, visualColumn } from "./ruleLocator";
 import { classifyTokens } from "./semanticTokens";
+import { dotVariableAt, typedVariable, variableNames } from "./dotVariable";
 import { findUnknownCalls, levenshtein } from "./quickfix";
 import { BUILTIN_SET, KEYWORD_SET, BUILTIN_FUNCTIONS, RULE_KEYWORDS, REGION_MARKERS } from "./nlpxxData";
 import {
@@ -362,8 +363,40 @@ attr=value
 	for (const [name, text, old] of cases.oldPins) eq(`old pins: ${name}: ${text}`, oldPinsIn(name, text).length, old);
 
 	const sets = { letters: new Set(["N", "S", "X", "G", "L"]), userFuncs: new Set<string>(), concepts: new Set<string>(), rules: new Set<string>(), builtins: new Set<string>() };
-	const code = "@CODE\n!L.con+N2.pos; L5.x; 1.5;\n";
-	eq("dot variables: letters colored", classifyTokens(code, sets).map((t) => code.substr(t.start, t.length)).join(" "), "L N2");
+	// The letter only: the number colors as a number, like the 2 of N("pos",2).
+	const code = "@CODE\n!L.con+N2.pos; L5.x; 1.5; if (N6) !X3; N4 (1); N7x; a.N8;\n@RULES\n_x <- N9 @@\n@POST\nN12;\n";
+	eq("dot variables: letters colored",
+		classifyTokens(code, sets).map((t) => `${code.substr(t.start, t.length)}<${code.slice(t.start).match(/^\w+/)}`).join(" "), "L<L N<N2 N<N6 X<X3 N<N12");
+}
+
+{
+	const line = 'if (N2 && L.con) G."a b" = f(X3.pos, 1.5, "L.no", N4(1)); # S.no';
+	const at = (text: string) => { const v = dotVariableAt(line, line.indexOf(text) + 1); return v && `${v.letter}|${v.num}|${v.name}|${line.slice(v.start, v.end)}`; };
+	eq("dot variable: letter alone", at("N2 "), "N|2||N2");
+	eq("dot variable: name", at("con)"), "L||con|L.con");
+	eq("dot variable: quoted name", at('a b"'), 'G||a b|G."a b"');
+	eq("dot variable: number", at("pos"), "X|3|pos|X3.pos");
+	for (const no of ["1.5", "L.no", "N4", "S.no", "if"]) eq(`dot variable: not ${no}`, at(no), undefined);
+
+	const typed = (text: string) => { const v = typedVariable(text); return v && `${v.letter}|${v.typed}`; };
+	eq("typed variable: after the dot", typed("x = L."), "L|");
+	eq("typed variable: part of the name", typed("f(N2.$te"), "N|$te");
+	for (const no of ["1.", 'x = "L.', "# L.", "a.L.", "L", "L.con "]) eq(`typed variable: not ${no}`, typed(no), undefined);
+
+	const src = '@CODE\nL.one = L("two"); L."three four" = 1; G.five = 1; S.six = N("seven",2); X.eight = "L.nine"; # L.ten\nL.on\n';
+	eq("variable names: local, both notations", variableNames(src, "L", src.indexOf("L.on\n") + 4).join(), "one,three four,two");
+	eq("variable names: global", variableNames(src, "G").join(), "five");
+	eq("variable names: node", variableNames(src, "N").join(), "eight,seven,six");
+}
+
+// ---- snippets ----------------------------------------------------------------
+{
+	// What a snippet inserts is what the converter would make of it.
+	const snippets = JSON.parse(fs.readFileSync(path.join(__dirname, "../../snippets/nlp.json"), "utf8")) as Record<string, { body: string | string[] }>;
+	for (const [name, { body }] of Object.entries(snippets)) {
+		const text = ([] as string[]).concat(body).join("\n");
+		check(`snippet in dot notation: ${name}`, !/(^|[^\w])[GNSXL]\("/.test(text), text);
+	}
 }
 
 // ---- semantic tokens -------------------------------------------------------

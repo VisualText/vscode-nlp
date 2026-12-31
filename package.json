@@ -207,7 +207,10 @@
             {
                 "language": "nlp",
                 "scopeName": "source.nlp",
-                "path": "./grammars/syntaxes/nlp.tmLanguage.json"
+                "path": "./grammars/syntaxes/nlp.tmLanguage.json",
+                "tokenTypes": {
+                    "string.unquoted.variable-name.nlp": "other"
+                }
             },
             {
                 "language": "txxt",
