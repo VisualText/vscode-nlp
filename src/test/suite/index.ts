@@ -12,7 +12,7 @@ import {
 	configurationTests,
 	providerTests,
 	languageFeatureTests,
-	crossPassTests, debugSetupTests, analyzerSwitchTests, sortCountTests, convertTests,
+	crossPassTests, debugSetupTests, analyzerSwitchTests, sortCountTests, reformatRuleTests, convertTests,
 } from "./extension.test";
 
 export async function run(): Promise<void> {
@@ -26,6 +26,7 @@ export async function run(): Promise<void> {
 		["cross-pass resolution", crossPassTests],
 		["debugger setup", debugSetupTests],
 		["sort and count", sortCountTests],
+		["reformat rule", reformatRuleTests],
 		["convert to dot notation", convertTests],
 		["analyzer switching", analyzerSwitchTests],
 	];

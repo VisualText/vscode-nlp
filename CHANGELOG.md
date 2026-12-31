@@ -3,6 +3,10 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### Unreleased
+
+- **Reformat Rule keeps your backslashes.** The three Reformat Rule commands turned `\$` into `$`, `\}` into `}` and `\\` into `\`, and the analyzer then no longer built.
+
 ### 4.3.23
 Converting analyzers to dot notation is now one step.
 

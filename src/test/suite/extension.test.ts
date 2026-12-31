@@ -542,6 +542,47 @@ export async function sortCountTests(): Promise<void> {
 	await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 }
 
+// ---- reformat rule -----------------------------------------------------------
+// The commands used to insert the rule as a snippet, which turned \$ into $,
+// \} into } and \\ into \, so the analyzer no longer built.
+
+export async function reformatRuleTests(): Promise<void> {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nlp-reformat-"));
+	const before = "@NODES _ROOT\n\n@RULES\n";
+	const rule = String.raw`_item <- _xWILD [min=1 max=0 match=(\$ \{ \| \} \\ \~)] \$ _xALPHA @@`;
+	const after = "\n\n_other <- \\$ @@\n";
+	// What the formatter may change: spacing, and the ### (1) numbering.
+	const bare = (text: string) => text.replace(/###.*/g, "").replace(/\s+/g, "");
+	try {
+		for (const command of ["nlp.reformatRule", "nlp.reformatOneLine", "nlp.reformatParens"]) {
+			const file = path.join(dir, `${command}.nlp`);
+			// Indented, so that inserting must not indent the lines again.
+			fs.writeFileSync(file, `${before}\t${rule}${after}`);
+			const doc = await vscode.workspace.openTextDocument(file);
+			const editor = await vscode.window.showTextDocument(doc);
+			const line = before.split("\n").length - 1;
+			editor.selection = new vscode.Selection(line, 3, line, 3);
+			const version = doc.version;
+			await vscode.commands.executeCommand(command);
+			// The command does not wait for its edit.
+			for (let i = 0; i < 50 && doc.version === version; i++) await new Promise((r) => setTimeout(r, 100));
+			const text = doc.getText().replace(/\r\n/g, "\n");
+			check(`${command}: reformats the rule`, doc.version !== version);
+			check(`${command}: leaves the rest alone`, text.startsWith(before) && text.endsWith(after), text);
+			const got = text.slice(before.length, text.length - after.length);
+			eq(`${command}: keeps the backslashes`, bare(got), bare(rule));
+			if (command === "nlp.reformatRule") {
+				check(`${command}: does not indent the lines twice`, /^_item <-\n\t_xWILD/.test(got) && /\n\t@@$/.test(got), got);
+			}
+			await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+		}
+	} finally {
+		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+		// The language server can still hold the folder on Windows.
+		try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder */ }
+	}
+}
+
 // ---- convert to dot notation -------------------------------------------------
 
 export async function convertTests(): Promise<void> {

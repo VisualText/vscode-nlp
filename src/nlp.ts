@@ -810,8 +810,11 @@ export class NLPFile extends TextFile {
 			if (rulevars[0].length) {
 				const formattedRule = this.formatRule(rulevars[0], type);
 				const rang = new vscode.Selection(rulevars[1].start, rulevars[1].end);
-				const snippet = new vscode.SnippetString(formattedRule);
-				editor.insertSnippet(snippet, rang);
+				// A plain edit, not a snippet: a snippet turns "\$" into "$", "\}" into "}"
+				// and "\\" into "\", and the analyzer no longer builds.
+				editor.edit(edit => {
+					edit.replace(rang, formattedRule);
+				});
 			}
 		}
 	}
