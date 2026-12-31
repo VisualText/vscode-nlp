@@ -9,6 +9,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - **Suggestions after `L.`, `N2.` and the like:** the variables already used in the file, in either notation. For `G.`, also those in the other open files.
 - **Hover explains a variable** such as `N2.pos`, and Go to Definition and Rename no longer take the `con` of `L.con` for a rule or concept of that name.
 - **Snippets and new passes are written in dot notation.** It needs NLP++ engine 5.2.0 or later.
+- **The formatter now fixes the spacing of code.** It writes `L.a = 1`, `L.a == 1 && L.b` and `L.out << "x"` with spaces, `if (` instead of `if(`, and `else` on its own line after a `}`. It only adds spaces, and leaves arithmetic such as `L.i+1` alone. It also removes white space at the ends of lines and ends the file with a newline.
+- **The formatter keeps every comment.** A comment after the `@@` of a rule was deleted, and one right after a word, as in `_email### (1)`, became an element of the rule.
 - **Reformat Rule keeps your backslashes.** The three Reformat Rule commands turned `\$` into `$`, `\}` into `}` and `\\` into `\`, and the analyzer then no longer built.
 - **So do the other commands that change your text:** lower case, remove accents, sorting a selection, running a Python script, Generate Rule, and copying the context from the pass above. They also dropped names like `$NAME`.
 

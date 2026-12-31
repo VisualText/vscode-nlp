@@ -3,11 +3,11 @@
 // NLP++ code regions are C-like: brace-nested blocks, `;`-terminated statements,
 // and if/else/while control flow (often with a single unbraced body on the next
 // line). This reindenter fixes indentation structurally and enforces Allman
-// braces, WITHOUT touching intra-line spacing (rewriting expression spacing over
-// 11k files is both risky and unwanted). Concretely it:
+// braces. Spaces within a line are only added, never removed (codeSpacing.ts).
+// Concretely it:
 //   - indents one tab (or tabSize spaces) per brace-nesting level,
 //   - dedents lines that begin with `}`,
-//   - moves a trailing `{` onto its own line (Allman),
+//   - moves a trailing `{`, and an `else` after a `}`, onto its own line (Allman),
 //   - indents a braceless if/else/while body one extra level.
 // Brace/`;` detection runs off the tokenizer, so braces inside strings or
 // comments never affect depth. The reindenter is idempotent by construction; the
@@ -15,6 +15,7 @@
 
 import { Token, TokenKind, FormatOptions } from "./types";
 import { tokenize } from "./tokenizer";
+import { spaceCodeLine } from "./codeSpacing";
 
 // Tokens that carry no structural meaning for indentation.
 function isTrivial(t: Token): boolean {
@@ -24,7 +25,7 @@ function isTrivial(t: Token): boolean {
 const CONTROL = new Set(["if", "else", "while", "for"]);
 
 interface Line {
-	text: string;      // full source text of the line (no trailing newline)
+	tokens: Token[];     // all tokens of the line (no trailing newline)
 	nonTrivial: Token[]; // structural tokens (no whitespace/newline)
 }
 
@@ -34,20 +35,30 @@ interface Line {
 // re-indented internally.
 function toLines(tokens: Token[]): Line[] {
 	const lines: Line[] = [];
-	let text = "";
-	let nonTrivial: Token[] = [];
+	let line: Token[] = [];
+	const end = () => {
+		lines.push({ tokens: line, nonTrivial: line.filter((t) => !isTrivial(t)) });
+		line = [];
+	};
 	for (const t of tokens) {
-		if (t.kind === TokenKind.Newline) {
-			lines.push({ text, nonTrivial });
-			text = "";
-			nonTrivial = [];
-			continue;
-		}
-		text += t.text;
-		if (!isTrivial(t)) nonTrivial.push(t);
+		if (t.kind === TokenKind.Newline) end();
+		else line.push(t);
 	}
-	lines.push({ text, nonTrivial }); // trailing line (may be empty)
+	end(); // trailing line (may be empty)
 	return lines;
+}
+
+// "} else" becomes two lines.
+function splitElse(lines: Line[]): Line[] {
+	return lines.flatMap((line) => {
+		const [first, second] = line.nonTrivial;
+		if (!first || !isBrace(first, "}") || second?.kind !== TokenKind.Word || second.text !== "else") return [line];
+		const at = line.tokens.indexOf(second);
+		return [
+			{ tokens: [first], nonTrivial: [first] },
+			{ tokens: line.tokens.slice(at), nonTrivial: line.nonTrivial.slice(1) },
+		];
+	});
 }
 
 function indentString(level: number, opts: FormatOptions): string {
@@ -61,7 +72,11 @@ function isBrace(t: Token, ch: "{" | "}"): boolean {
 
 export function formatCodeRegion(regionText: string, opts: FormatOptions): string {
 	const eol = opts.eol;
-	const lines = toLines(tokenize(regionText));
+	const tokens = tokenize(regionText);
+	const source = toLines(tokens);
+	const lines = opts.braceAllman ? splitElse(source) : source;
+	// In @PRE, "<2,3>" is a range of elements and no comparison.
+	const spaced = !/^@PRE$/i.test(tokens[0]?.text ?? "");
 	const out: string[] = [];
 
 	let depth = 0;
@@ -91,7 +106,8 @@ export function formatCodeRegion(regionText: string, opts: FormatOptions): strin
 		const level = base + extra;
 
 		// Emit, splitting a trailing '{' onto its own line (Allman).
-		const content = line.text.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "");
+		const text = spaced ? spaceCodeLine(line.tokens) : line.tokens.map((t) => t.text).join("");
+		const content = text.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "");
 		const last = nt[nt.length - 1];
 		if (opts.braceAllman && isBrace(last, "{") && nt.length > 1 && content.endsWith("{")) {
 			const head = content.slice(0, -1).replace(/[ \t]+$/, "");

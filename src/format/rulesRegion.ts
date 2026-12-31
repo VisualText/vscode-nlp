@@ -42,7 +42,16 @@ export function formatRulesRegion(regionText: string, opts: FormatOptions): stri
 			// terminator is missing — degrade gracefully by passing it through).
 			if (j < lines.length) {
 				const original = buf.join(eol);
-				out.push(formatRuleSafe(original, eol));
+				// A comment after the "@@" is not part of the rule; keep it there.
+				const tokens = tokenize(original);
+				const end = tokens.findIndex((t) => t.kind === TokenKind.AtAt);
+				const after = tokens.slice(end + 1).filter((t) => t.kind !== TokenKind.Whitespace);
+				if (end >= 0 && after.length === 1 && after[0].kind === TokenKind.LineComment) {
+					const rule = original.slice(0, tokens[end].end);
+					out.push(`${formatRuleSafe(rule, eol)}\t${after[0].text.trimEnd()}`);
+				} else {
+					out.push(formatRuleSafe(original, eol));
+				}
 				i = j + 1;
 				continue;
 			}
@@ -87,10 +96,31 @@ function ruleSpine(text: string): string {
 	return s;
 }
 
+// The text of a rule's comments, without the "### (N)" that the formatter writes
+// and without white space: what must not get lost.
+function commentText(text: string): string {
+	return tokenize(text)
+		.filter((t) => t.kind === TokenKind.LineComment || t.kind === TokenKind.BlockComment)
+		.map((t) => t.text.replace(/^#+\s*/, "").replace(/\(\d+\)/g, "").replace(/\s+/g, ""))
+		.join("");
+}
+
+// The rule parser takes a comment for part of the word that it is glued to.
+function unglueComments(text: string): string {
+	const tokens = tokenize(text);
+	return tokens.map((t, i) => {
+		const before = tokens[i - 1]?.kind;
+		const glued = t.kind === TokenKind.LineComment && i > 0
+			&& before !== TokenKind.Whitespace && before !== TokenKind.Newline;
+		return (glued ? " " : "") + t.text;
+	}).join("");
+}
+
 // Format one rule, accepting the result only if it is BOTH:
 //   1. a fixpoint reached within a few iterations (so the document formatter
 //      stays idempotent), and
-//   2. content-preserving -- its rule spine matches the original's.
+//   2. content-preserving -- its rule spine and the text of its comments match
+//      the original's.
 //
 // Some real rules take two passes to settle (two elements sharing one source
 // line split apart, then stay split): iterating converges those correctly.
@@ -102,12 +132,12 @@ function ruleSpine(text: string): string {
 // what a rule matches.
 const MAX_ITERS = 6;
 function formatRuleSafe(ruleText: string, eol: string): string {
-	let a = ruleText;
+	let a = unglueComments(ruleText);
 	for (let k = 0; k < MAX_ITERS; k++) {
 		const b = formatRuleText(a, ReformatType.NORMAL, eol);
 		if (b === a) {
 			// Reached a fixpoint; accept only if the spine is intact.
-			return ruleSpine(a) === ruleSpine(ruleText) ? a : ruleText;
+			return ruleSpine(a) === ruleSpine(ruleText) && commentText(a) === commentText(ruleText) ? a : ruleText;
 		}
 		a = b;
 	}
