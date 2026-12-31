@@ -93,7 +93,8 @@ function ruleSpine(text: string): string {
 				s += t.text + " "; // space-separate so adjacent tokens can't merge
 		}
 	}
-	return s;
+	// "fail =(" is "fail=(" and "_x<-" is "_x <-", but "\=" is a token to match.
+	return s.replace(/\s*(?<!\\)=\s*/g, "=").replace(/\s*<-\s*/g, " <- ");
 }
 
 // The text of a rule's comments, without the "### (N)" that the formatter writes
@@ -132,12 +133,21 @@ function unglueComments(text: string): string {
 // what a rule matches.
 const MAX_ITERS = 6;
 function formatRuleSafe(ruleText: string, eol: string): string {
-	let a = unglueComments(ruleText);
+	// The rule parser takes a comment after the "<-" for an element. Set it aside.
+	const tokens = tokenize(ruleText);
+	const arrow = tokens.findIndex((t) => t.kind === TokenKind.Arrow);
+	const at = tokens[arrow + 1]?.kind === TokenKind.Whitespace ? arrow + 2 : arrow + 1;
+	const aside = arrow >= 0 && tokens[at]?.kind === TokenKind.LineComment ? tokens[at].text.trimEnd() : "";
+	const text = aside ? tokens.filter((_, i) => i !== at).map((t) => t.text).join("") : ruleText;
+
+	let a = unglueComments(text);
 	for (let k = 0; k < MAX_ITERS; k++) {
 		const b = formatRuleText(a, ReformatType.NORMAL, eol);
 		if (b === a) {
 			// Reached a fixpoint; accept only if the spine is intact.
-			return ruleSpine(a) === ruleSpine(ruleText) && commentText(a) === commentText(ruleText) ? a : ruleText;
+			// A "### (2)" there is a leftover; other comments go back.
+			const whole = commentText(aside) ? a.replace("<-", () => `<-\t${aside}`) : a;
+			return ruleSpine(whole) === ruleSpine(ruleText) && commentText(whole) === commentText(ruleText) ? whole : ruleText;
 		}
 		a = b;
 	}
@@ -392,7 +402,7 @@ function constructLine(rules: ruleParse[], words: string[], type: ReformatType) 
 			line += "\n\t\t\t";
 		}
 		line += word;
-		if (i < words.length - 1 && word != "[" && word != "(" && !word.endsWith("=")
+		if (i < words.length - 1 && word != "[" && word != "(" && !(word.endsWith("=") && !word.endsWith("\\="))
 			&& nextWord != ")" && nextWord != "]" && nextWord != "="
 			&& lastWord != "=")
 			line += " ";
