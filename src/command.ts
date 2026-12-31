@@ -66,7 +66,7 @@ export class NLPCommands {
                 const textFile = new TextFile(editor.document.uri.fsPath, true, editor.document.getText());
                 const selFlag = editor.selection.isEmpty ? false : true;
                 if (selFlag)
-                    textFile.getSelectedLines(editor);
+                    textFile.getSelectedLines(editor, true);
                 textFile.sortLines(selFlag);
                 textFile.rollupLines(selFlag);
                 textFile.linesToText(editor, selFlag);

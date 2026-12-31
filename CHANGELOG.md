@@ -3,6 +3,11 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### Unreleased
+
+- **Sorting a selection replaces the lines however you select them.** When they were selected from the top down, the sorted lines were added after the original ones.
+- **Generate Rule and Generate Exact Rule give each symbol an element of its own.** `$}` became one element without backslashes. A letter by itself no longer gets a backslash (`\n` is a new line), and words with accents or in other alphabets stay whole.
+
 ### 4.3.24
 Dot notation throughout the editor, and a formatter that also fixes the spacing of code.
 

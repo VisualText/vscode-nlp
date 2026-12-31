@@ -13,6 +13,9 @@ import { dirfuncs } from './dirfuncs';
 import { parseNodeFlags, newFiredSpan, treeLinesInRange } from './trace/treeParse';
 import * as os from 'os';
 
+// A letter, also one with an accent or of another alphabet.
+const LETTER = /^[\p{L}\p{M}]$/u;
+
 export enum generateType { GENERAL, EXACT }
 
 export interface Highlight {
@@ -448,18 +451,21 @@ ${ruleStr}
 		for (const token of tokens) {
 			node = token;
 			const isint = !isNaN(parseInt(token));
+			// A letter gets no backslash: \n is a new line.
+			const symbol = !isint && token.length == 1 && !LETTER.test(token);
+			const escaped = '\\' + (token == '\n' ? 'n' : token == '\t' ? 't' : token);
 			if (genType == generateType.GENERAL) {
 				if (isint) {
 					node = '_xNUM';
 				} else if (token == ' ') {
 					node = '_xWHITE';
-				} else if (token.length == 1 && !isint) {
-					node = '\\' + token;
+				} else if (symbol) {
+					node = escaped;
 				} else {
 					node = '_xALPHA';
 				}
-			} else if (token.length == 1 && !isint) {
-				node = '\\' + token;
+			} else if (symbol) {
+				node = escaped;
 			}
 
 			const nodeStr = `\t${node}\t### (${num})`;
@@ -482,16 +488,19 @@ ${ruleStr}
 
 		while (i < len) {
 			const c = str[i++];
+			if (c == '\r')
+				continue;
 			if (c >= '0' && c <= '9') {
 				type = charType.DIGIT;
-			} else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+			} else if (LETTER.test(c)) {
 				type = charType.ALPHA;
 			} else if (c == ' ') {
 				type = charType.SPACE;
 			} else {
 				type = charType.SPECIAL;
 			}
-			if (type != lastType && lastType != charType.UNKNOWN && lastType != charType.SPACE) {
+			// Each symbol is an element of its own.
+			if ((type != lastType || type == charType.SPECIAL) && lastType != charType.UNKNOWN && lastType != charType.SPACE) {
 				tokens.push(tok);
 				if (type == charType.SPACE)
 					tok = '';
