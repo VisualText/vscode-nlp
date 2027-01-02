@@ -119,6 +119,8 @@ function main(): void {
 
 	// Spacing, "} else", comments next to a word or after the "@@", line ends.
 	const samples: Array<[string, string, string]> = [
+		["confidence operator", '@CODE\nL.a=L.b%%L.c%2;\nL.a%%=5;\nL.a  %%  5;\n',
+			'@CODE\nL.a = L.b %% L.c % 2;\nL.a %%= 5;\nL.a %% 5;\n'],
 		["operators", '@CODE\nif(L.a==1&&!L.b||L.c<=-2)\nG.x=L.a+1;\nL.out<<"a=b"<<N1.$text; L.i+=2;\n',
 			'@CODE\nif (L.a == 1 && !L.b || L.c <= -2)\n\tG.x = L.a + 1;\nL.out << "a=b" << N1.$text; L.i += 2;\n'],
 		["arithmetic", '@CODE\nX2.n = N2.$text+" "+N3.$text;\nX.b =  (L.a+1)*2-L.c/-3%4;\nX.c   =\tL.a -1;\nL.out << "a"+\n+"b";\n',

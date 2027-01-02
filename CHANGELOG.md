@@ -3,6 +3,11 @@ All notable changes to the [VSCode NLP++ extension](http://vscode.visualtext.org
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+### 4.3.27
+The formatter no longer breaks the confidence operator.
+
+- **`%%` stays in one piece.** Since 4.3.25 the formatter wrote `L.a %% 70` as `L.a % % 70`, and the analyzer then no longer built. If you formatted code that uses `%%`, look for `% %` and take out the space. The new `%%=` of NLP++ engine 5.3.0 is kept whole too.
+
 ### 4.3.26
 Security updates of the packages the extension is built with.
 
