@@ -9,7 +9,8 @@
 
 import { Token, TokenKind } from "./types";
 
-const OPERATORS = ["<<", ">>", "<>", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "%=", "++", "--",
+// Longest first: "%%" is the confidence operator, and "% %" does not build.
+const OPERATORS = ["%%=", "%%", "<<", ">>", "<>", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "%=", "++", "--",
 	"=", "<", ">", "+", "-", "*", "/", "%", "!", "&", "|"];
 // Of these, the ones that never stand between two values.
 const TIGHT = new Set(["++", "--", "!", "&", "|"]);
